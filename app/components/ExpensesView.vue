@@ -26,8 +26,6 @@ const busy = ref(false)
 
 const rows = ref<ExpenseRecord[]>([])
 const totalExpenses = ref(0)
-const monthlyCollected = ref(0)
-const monthlyNetProfit = computed(() => monthlyCollected.value - totalExpenses.value)
 
 const modalOpen = ref(false)
 const editId = ref<number | null>(null)
@@ -56,21 +54,15 @@ const monthLabel = computed(() => {
 async function load() {
   loading.value = true
   try {
-    const [expRes, dashRes] = await Promise.all([
-      window.api!.expenses.list({
-        month: selectedMonth.value,
-        search: search.value,
-        expenseType: expenseTypeFilter.value,
-        paymentMode: paymentModeFilter.value,
-      }),
-      window.api!.dashboard.data({ month: selectedMonth.value }),
-    ])
+    const expRes = await window.api!.expenses.list({
+      month: selectedMonth.value,
+      search: search.value,
+      expenseType: expenseTypeFilter.value,
+      paymentMode: paymentModeFilter.value,
+    })
     if (expRes.ok && expRes.data) {
       rows.value = expRes.data.rows || []
       totalExpenses.value = Number(expRes.data.totalMinor || 0)
-    }
-    if (dashRes.ok && dashRes.data) {
-      monthlyCollected.value = Number((dashRes.data as any).paidTotal || 0)
     }
   } finally {
     loading.value = false
@@ -194,43 +186,16 @@ onMounted(load)
 
 <template>
   <section class="expenses-shell">
-    <!-- Monthly Profit & Expense KPI Strip -->
-    <div class="kpi-strip">
-      <article class="kpi-card">
-        <div class="kpi-top">
-          <span>COLLECTED · {{ monthLabel.toUpperCase() }}</span>
-          <i class="kpi-icon teal"><Wallet :size="17" /></i>
-        </div>
-        <strong class="teal-text">{{ money(monthlyCollected) }}</strong>
-        <small>Cash payments received in {{ monthLabel }}</small>
-      </article>
-
-      <article class="kpi-card rust-border">
-        <div class="kpi-top">
-          <span>TOTAL EXPENSES · {{ monthLabel.toUpperCase() }}</span>
-          <i class="kpi-icon rust"><TrendingDown :size="17" /></i>
-        </div>
-        <strong class="rust-text">{{ money(totalExpenses) }}</strong>
-        <small>{{ rows.length }} expense entr{{ rows.length === 1 ? 'y' : 'ies' }} recorded</small>
-      </article>
-
-      <article class="kpi-card" :class="monthlyNetProfit >= 0 ? 'teal-border' : 'rust-border'">
-        <div class="kpi-top">
-          <span>NET PROFIT · {{ monthLabel.toUpperCase() }}</span>
-          <i class="kpi-icon" :class="monthlyNetProfit >= 0 ? 'teal' : 'rust'"><TrendingUp :size="17" /></i>
-        </div>
-        <strong :class="monthlyNetProfit >= 0 ? 'teal-text' : 'rust-text'">{{ money(monthlyNetProfit) }}</strong>
-        <small>Collected minus expenses for {{ monthLabel }}</small>
-      </article>
-    </div>
-
     <!-- Register Card -->
     <div class="register-card">
       <header class="register-header">
         <div>
           <span class="eyebrow">MONTHLY EXPENSE LEDGER</span>
           <h2>Expenses — {{ monthLabel }}</h2>
-          <p>Record operational costs by category and payment mode to track monthly net profit.</p>
+          <p>
+            {{ rows.length }} entr{{ rows.length === 1 ? 'y' : 'ies' }} · Total:
+            <strong class="rust-text">{{ money(totalExpenses) }}</strong>
+          </p>
         </div>
         <div class="header-actions">
           <button type="button" class="btn-outline" @click="resetFilters">

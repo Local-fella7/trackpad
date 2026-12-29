@@ -36,6 +36,7 @@ const emit = defineEmits<{
   'month-change': [month: string]
   'delivery-day-change': [day: string]
   'mark-delivered': [payload: { id: number; enabled: boolean }]
+  'view-order': [row: Record<string, any>]
 }>()
 
 const max = (rows: any[], key: string) => Math.max(...(rows || []).map(row => Number(row[key]) || 0), 1)
@@ -171,6 +172,36 @@ const statusList = computed(() => {
   })
 })
 
+const statusChart = computed(() => {
+  const width = 420
+  const height = 185
+  const padX = 42
+  const padTop = 26
+  const padBottom = 34
+  const plotW = width - padX * 2
+  const plotH = height - padTop - padBottom
+  const list = statusList.value
+  const maxVal = Math.max(...list.map(s => s.count), 1)
+  const stepX = list.length > 1 ? plotW / (list.length - 1) : 0
+
+  const points = list.map((s, idx) => {
+    const x = padX + idx * stepX
+    const y = padTop + plotH - (s.count / maxVal) * plotH
+    return { ...s, x, y }
+  })
+
+  const linePoints = points.map(p => `${p.x},${p.y}`).join(' ')
+  const areaPoints = points.length
+    ? `${points[0]!.x},${padTop + plotH} ${linePoints} ${points[points.length - 1]!.x},${padTop + plotH}`
+    : ''
+  const gridLines = [0, 0.5, 1].map(ratio => ({
+    y: padTop + plotH - ratio * plotH,
+    label: Math.round(ratio * maxVal),
+  }))
+
+  return { width, height, padX, padTop, padBottom, plotH, points, linePoints, areaPoints, gridLines }
+})
+
 const activityBars = computed(() => {
   const rows: any[] = props.dashboard?.last30Days || []
   const highest = max(rows, 'count')
@@ -206,30 +237,28 @@ const activityBars = computed(() => {
       </div>
     </section>
 
-    <!-- 6 KPI Cards -->
+    <!-- Month Switcher Bar -->
+    <section class="month-bar">
+      <div class="month-bar-title">
+        <span class="eyebrow">MONTHLY PERFORMANCE</span>
+        <strong>{{ calendarMonthLabel }}</strong>
+      </div>
+      <div class="month-nav">
+        <button type="button" title="Previous month" @click="shiftMonth(-1)"><ChevronLeft :size="15" /></button>
+        <button type="button" class="today-btn" @click="goToday">This Month</button>
+        <button type="button" title="Next month" @click="shiftMonth(1)"><ChevronRight :size="15" /></button>
+      </div>
+    </section>
+
+    <!-- 4 KPI Cards -->
     <section class="metrics">
       <article class="kpi-card highlight-teal">
-        <div class="kpi-top">
-          <span>MONTHLY VALUE · {{ shortMonthLabel.toUpperCase() }}</span>
-          <i class="kpi-icon teal"><TrendingUp :size="18" /></i>
-        </div>
-        <strong>{{ money(dashboard?.monthSummary?.[0]?.total || 0) }}</strong>
-        <small :class="{ up: dashboard?.valueTrend >= 0, down: dashboard?.valueTrend < 0 }">
-          {{
-            dashboard?.valueTrend === null || dashboard?.valueTrend === undefined
-              ? `Order value for ${calendarMonthLabel}`
-              : `${dashboard.valueTrend >= 0 ? '↑' : '↓'} ${Math.abs(dashboard.valueTrend)}% vs previous month`
-          }}
-        </small>
-      </article>
-
-      <article class="kpi-card">
         <div class="kpi-top">
           <span>TOTAL COLLECTED · {{ shortMonthLabel.toUpperCase() }}</span>
           <i class="kpi-icon teal"><CheckCircle2 :size="18" /></i>
         </div>
         <strong>{{ money(dashboard?.paidTotal || 0) }}</strong>
-        <small>Cash payments received in {{ calendarMonthLabel }}</small>
+        <small>Collections for {{ calendarMonthLabel }} orders</small>
       </article>
 
       <article class="kpi-card highlight-rust" @click="emit('filter', 'unpaid')">
@@ -239,8 +268,8 @@ const activityBars = computed(() => {
         </div>
         <strong class="rust-text">{{ money(dashboard?.outstandingTotal || 0) }}</strong>
         <small>
-          {{ dashboard?.monthUnpaidCount ?? dashboard?.unpaidCount ?? 0 }}
-          order{{ (dashboard?.monthUnpaidCount ?? dashboard?.unpaidCount ?? 0) === 1 ? '' : 's' }} awaiting payment in {{ shortMonthLabel }}
+          {{ dashboard?.monthUnpaidCount ?? 0 }}
+          order{{ (dashboard?.monthUnpaidCount ?? 0) === 1 ? '' : 's' }} awaiting payment
         </small>
       </article>
 
@@ -250,7 +279,7 @@ const activityBars = computed(() => {
           <i class="kpi-icon rust"><Receipt :size="18" /></i>
         </div>
         <strong class="rust-text">{{ money(dashboard?.monthlyExpenses || 0) }}</strong>
-        <small>Recorded operational expenses for {{ calendarMonthLabel }}</small>
+        <small>Operational expenses in {{ shortMonthLabel }}</small>
       </article>
 
       <article class="kpi-card" :class="(dashboard?.netProfit || 0) >= 0 ? 'highlight-teal-soft' : 'highlight-rust-soft'">
@@ -265,33 +294,6 @@ const activityBars = computed(() => {
           {{ money(dashboard?.netProfit || 0) }}
         </strong>
         <small>Collected minus expenses in {{ shortMonthLabel }}</small>
-      </article>
-
-      <article class="kpi-card">
-        <div class="kpi-top">
-          <span>ORDERS TODAY</span>
-          <i class="kpi-icon tan"><Sparkles :size="18" /></i>
-        </div>
-        <strong>{{ dashboard?.recordsToday || 0 }}</strong>
-        <small>Booked on {{ formatDate(todayIso()) }}</small>
-      </article>
-
-      <article class="kpi-card" @click="emit('filter', '')">
-        <div class="kpi-top">
-          <span>ORDERS IN {{ shortMonthLabel.toUpperCase() }}</span>
-          <i class="kpi-icon teal"><Layers :size="18" /></i>
-        </div>
-        <strong>{{ dashboard?.monthOrderCount ?? dashboard?.activeRecords ?? 0 }}</strong>
-        <small>{{ dashboard?.activeRecords || 0 }} total orders in register</small>
-      </article>
-
-      <article class="kpi-card">
-        <div class="kpi-top">
-          <span>EVENTS IN {{ shortMonthLabel.toUpperCase() }}</span>
-          <i class="kpi-icon tan"><CalendarClock :size="18" /></i>
-        </div>
-        <strong>{{ dashboard?.monthEventCount ?? dashboard?.upcomingEvents?.length ?? 0 }}</strong>
-        <small>{{ dashboard?.upcomingEvents?.length || 0 }} upcoming in next 30 days</small>
       </article>
     </section>
 
@@ -375,15 +377,72 @@ const activityBars = computed(() => {
           </div>
           <BarChart3 :size="18" class="muted-icon" />
         </div>
-        <div class="status-list">
-          <StatusProgress
-            v-for="s in statusList"
-            :key="s.name"
-            :name="s.name"
-            :color="s.color"
-            :count="s.count"
-            :total="dashboard?.activeRecords || 0"
-          />
+        <div class="status-line-chart">
+          <svg :viewBox="`0 0 ${statusChart.width} ${statusChart.height}`" role="img" aria-label="Order Status Breakdown Line Chart">
+            <!-- Horizontal gridlines -->
+            <g v-for="grid in statusChart.gridLines" :key="grid.label">
+              <line
+                :x1="statusChart.padX"
+                :x2="statusChart.width - statusChart.padX"
+                :y1="grid.y"
+                :y2="grid.y"
+                stroke="#E5DEC9"
+                stroke-dasharray="3 4"
+                stroke-width="1"
+              />
+              <text
+                :x="statusChart.padX - 10"
+                :y="grid.y + 4"
+                text-anchor="end"
+                font-size="10"
+                fill="#7c7168"
+                font-weight="700"
+              >
+                {{ grid.label }}
+              </text>
+            </g>
+
+            <!-- Soft area under line -->
+            <polygon v-if="statusChart.areaPoints" :points="statusChart.areaPoints" fill="rgba(67, 118, 108, 0.12)" />
+
+            <!-- Connecting line -->
+            <polyline
+              v-if="statusChart.linePoints"
+              :points="statusChart.linePoints"
+              fill="none"
+              stroke="#43766C"
+              stroke-width="3"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+
+            <!-- Data nodes + value labels + x-axis labels -->
+            <g v-for="pt in statusChart.points" :key="pt.name">
+              <circle :cx="pt.x" :cy="pt.y" r="6" :fill="pt.color" stroke="#FFFFFF" stroke-width="2.5">
+                <title>{{ pt.name }}: {{ pt.count }} order{{ pt.count === 1 ? '' : 's' }}</title>
+              </circle>
+              <text
+                :x="pt.x"
+                :y="pt.y - 11"
+                text-anchor="middle"
+                font-size="11.5"
+                font-weight="800"
+                :fill="pt.color"
+              >
+                {{ pt.count }}
+              </text>
+              <text
+                :x="pt.x"
+                :y="statusChart.height - 10"
+                text-anchor="middle"
+                font-size="11"
+                font-weight="700"
+                fill="#5c534c"
+              >
+                {{ pt.name }}
+              </text>
+            </g>
+          </svg>
         </div>
         <div class="status-summary-box">
           <div>
@@ -459,12 +518,17 @@ const activityBars = computed(() => {
             </div>
             <div v-if="dashboard?.dailyDeliveries?.pending?.length" class="delivery-list">
               <div v-for="order in dashboard.dailyDeliveries.pending" :key="order.id" class="delivery-item">
-                <div class="delivery-item-info">
+                <button
+                  type="button"
+                  class="delivery-item-info clickable"
+                  title="View order items"
+                  @click="emit('view-order', order)"
+                >
                   <strong>{{ order.client_name }}</strong>
                   <small>
                     {{ order.record_number || `#${order.id}` }} · {{ order.location || 'Location not set' }}
                   </small>
-                </div>
+                </button>
                 <button
                   type="button"
                   class="deliver-btn"
@@ -485,13 +549,18 @@ const activityBars = computed(() => {
             </div>
             <div v-if="dashboard?.dailyDeliveries?.delivered?.length" class="delivery-list">
               <div v-for="order in dashboard.dailyDeliveries.delivered" :key="order.id" class="delivery-item delivered">
-                <div class="delivery-item-info">
+                <button
+                  type="button"
+                  class="delivery-item-info clickable"
+                  title="View order items"
+                  @click="emit('view-order', order)"
+                >
                   <strong>{{ order.client_name }}</strong>
                   <small>
                     {{ order.record_number || `#${order.id}` }} · {{ order.location || 'Location not set' }}
                     <span v-if="order.delivery_form_no"> · DN #{{ order.delivery_form_no }}</span>
                   </small>
-                </div>
+                </button>
                 <span class="delivered-badge">Delivered</span>
               </div>
             </div>
@@ -687,11 +756,67 @@ const activityBars = computed(() => {
   border-color: rgba(177, 148, 112, 0.35);
 }
 
-/* KPI Metrics Grid */
+/* Top Month Switcher Bar */
+.month-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 18px;
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.month-bar-title strong {
+  font-size: 16px;
+  font-weight: 800;
+  color: #26211D;
+}
+
+/* KPI Metrics Grid (4 cards) */
 .metrics {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
+}
+
+.status-line-chart {
+  width: 100%;
+  margin: 6px 0 12px;
+}
+
+.status-line-chart svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.delivery-item-info.clickable {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  flex: 1;
+}
+
+.delivery-item-info.clickable:hover strong {
+  color: #43766C;
+  text-decoration: underline;
+}
+
+@media (max-width: 1180px) {
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .metrics {
+    grid-template-columns: 1fr;
+  }
 }
 
 .kpi-card,

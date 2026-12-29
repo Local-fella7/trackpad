@@ -264,8 +264,11 @@ function openAmendModal(doc: DocumentRecord) {
   amendModal.value = true
 }
 
-function addAmendRow() {
-  amendForm.items.push({ description: '', quantity: 1, unitPrice: 0, lineTotal: 0, isLumpSum: false })
+async function addAmendRow() {
+  amendForm.items.unshift({ description: '', quantity: 1, unitPrice: 0, lineTotal: 0, isLumpSum: false })
+  await nextTick()
+  const el = document.querySelector<HTMLInputElement>('.items-editor .item-row:first-of-type .desc-input')
+  el?.focus()
 }
 
 function removeAmendRow(index: number) {

@@ -599,6 +599,13 @@ async function handleMarkDelivered(payload: { id: number; enabled: boolean }) {
   notify('Order marked as delivered')
 }
 
+async function addOrderItem() {
+  form.items.unshift({ description: '', quantity: 1, unitPrice: 0 })
+  await nextTick()
+  const el = document.querySelector<HTMLInputElement>('.items-list .item:first-child input')
+  el?.focus()
+}
+
 function handleNavigate(target: Page) {
   page.value = target
   if (target === 'reports' && !report.value) {
@@ -659,10 +666,6 @@ onMounted(boot)
           <button type="button" class="icon-action" title="Refresh data" aria-label="Refresh data" @click="load">
             <RefreshCw :size="16" />
           </button>
-          <button type="button" class="primary" @click="newOrder">
-            <Plus :size="16" />
-            <span>New order</span>
-          </button>
         </div>
       </header>
 
@@ -678,6 +681,7 @@ onMounted(boot)
         @month-change="handleDashboardMonthChange"
         @delivery-day-change="handleDeliveryDayChange"
         @mark-delivered="handleMarkDelivered"
+        @view-order="viewOrder"
       />
       <RecordsView
         v-else-if="page === 'orders'"
@@ -951,6 +955,12 @@ onMounted(boot)
 
           <!-- Step 2 -->
           <fieldset v-if="step === 2">
+            <div class="items-step-header">
+              <span>ORDER LINE ITEMS ({{ form.items.length }})</span>
+              <button type="button" class="add add-top" @click="addOrderItem">
+                <Plus :size="15" /> Add another item
+              </button>
+            </div>
             <div class="item head">
               <span>ITEM DESCRIPTION</span>
               <span>QUANTITY</span>
@@ -975,13 +985,6 @@ onMounted(boot)
                 </button>
               </div>
             </div>
-            <button
-              type="button"
-              class="add"
-              @click="form.items.push({ description: '', quantity: 1, unitPrice: 0 })"
-            >
-              <Plus :size="15" /> Add another item
-            </button>
             <div class="totals">
               <label>
                 Discount (TZS)
@@ -1087,20 +1090,46 @@ onMounted(boot)
   min-width: 0;
   height: 100vh;
   overflow-y: auto;
-  overflow-x: hidden;
-  padding: 28px 38px 44px;
+  overflow-x: clip;
+  padding: 0 38px 44px;
 }
 
 /* Sticky Topbar */
 .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
   gap: 16px;
-  margin-bottom: 24px;
-  padding-bottom: 18px;
+  margin: 0 -38px 24px;
+  padding: 18px 38px 16px;
+  background: rgba(248, 250, 229, 0.94);
+  backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border);
+  box-shadow: 0 4px 16px rgba(38, 33, 29, 0.04);
+}
+
+.items-step-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.items-step-header span {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #7c7168;
+}
+
+.add-top {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
 }
 
 .topbar-title .eyebrow,

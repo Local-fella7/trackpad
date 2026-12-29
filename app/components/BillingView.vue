@@ -37,28 +37,6 @@ const direction = ref<'asc' | 'desc'>('desc')
 const page = ref(1)
 const pageSize = ref(10)
 
-const summaryMonth = ref(new Date().toISOString().slice(0, 7))
-const monthlyCollected = ref(0)
-const monthlyOutstanding = ref(0)
-
-const summaryMonthLabel = computed(() => {
-  if (!/^\d{4}-\d{2}$/.test(summaryMonth.value)) return summaryMonth.value
-  const [y, m] = summaryMonth.value.split('-').map(Number)
-  return new Date(y!, (m || 1) - 1, 1).toLocaleDateString('en-TZ', { month: 'long', year: 'numeric' })
-})
-
-async function loadMonthlySummary() {
-  const res: any = await window.api!.dashboard.data({ month: summaryMonth.value })
-  if (res.ok && res.data) {
-    monthlyCollected.value = Number(res.data.paidTotal || 0)
-    monthlyOutstanding.value = Number(res.data.outstandingTotal || 0)
-  }
-}
-
-watch(summaryMonth, () => {
-  void loadMonthlySummary()
-})
-
 const form = reactive({
   amountMinor: 0,
   paymentDate: new Date().toISOString().slice(0, 10),
@@ -126,7 +104,6 @@ async function load() {
   const response: any = await window.api!.billing!.list()
   if (!response.ok) throw new Error(response.error.message)
   rows.value = response.data || []
-  await loadMonthlySummary()
 }
 
 async function loadPaymentsFor(row: any) {
@@ -226,21 +203,6 @@ onMounted(load)
         <RotateCcw :size="15" /> Reset filters
       </button>
     </header>
-
-    <div class="monthly-billing-strip">
-      <label class="billing-month-picker">
-        <span>Monthly Summary</span>
-        <input v-model="summaryMonth" type="month" />
-      </label>
-      <div class="billing-metric teal">
-        <small>COLLECTED · {{ summaryMonthLabel.toUpperCase() }}</small>
-        <strong>{{ money(monthlyCollected) }}</strong>
-      </div>
-      <div class="billing-metric rust">
-        <small>OUTSTANDING BALANCE · {{ summaryMonthLabel.toUpperCase() }}</small>
-        <strong>{{ money(monthlyOutstanding) }}</strong>
-      </div>
-    </div>
 
     <div class="filters">
       <label class="search-field">

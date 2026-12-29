@@ -110,22 +110,22 @@ describe('Expenses, Cash-Basis Net Profit, and Daily Deliveries', () => {
     db.close()
   })
 
-  it('computes cash-basis monthly collections and net profit accurately', () => {
+  it('attributes payments to the order creation month (record_date) and computes monthly net profit', () => {
     const db = createTestDb()
-    // Event is in January 2027, but deposit is paid in December 2026 -> cash basis counts it in Dec 2026!
-    const janOrder = seedOrder(db, {
-      clientName: 'JAN CLIENT',
-      recordDate: '2026-12-05',
-      eventDate: '2027-01-15',
+    // Order created in November 2026, payment recorded in December 2026 -> counts as November collection, NOT December!
+    const novOrder = seedOrder(db, {
+      clientName: 'NOV ORDER PAID IN DEC',
+      recordDate: '2026-11-20',
+      eventDate: '2026-12-15',
       total: 1000000,
     })
-    addPayment(db, { recordId: janOrder, amountMinor: 400000, paymentDate: '2026-12-12', method: 'Bank Transfer' })
+    addPayment(db, { recordId: novOrder, amountMinor: 400000, paymentDate: '2026-12-12', method: 'Bank Transfer' })
 
     createExpense(
       db,
       {
-        title: 'Staff Wages',
-        expenseDate: '2026-12-20',
+        title: 'November Staff Wages',
+        expenseDate: '2026-11-25',
         amountMinor: 150000,
         expenseType: 'Staff / Labor',
         paymentMode: 'Cash',
@@ -133,10 +133,17 @@ describe('Expenses, Cash-Basis Net Profit, and Daily Deliveries', () => {
       null,
     )
 
-    const dash = getDashboardData(db, '2026-12-29', 30, '2026-12')
-    expect(dash.paidTotal).toBe(400000)
-    expect(dash.monthlyExpenses).toBe(150000)
-    expect(dash.netProfit).toBe(250000)
+    const novDash = getDashboardData(db, '2026-12-29', 30, '2026-11')
+    expect(novDash.paidTotal).toBe(400000)
+    expect(novDash.outstandingTotal).toBe(600000)
+    expect(novDash.monthlyExpenses).toBe(150000)
+    expect(novDash.netProfit).toBe(250000)
+
+    const decDash = getDashboardData(db, '2026-12-29', 30, '2026-12')
+    expect(decDash.paidTotal).toBe(0)
+    expect(decDash.outstandingTotal).toBe(0)
+    expect(decDash.monthlyExpenses).toBe(0)
+    expect(decDash.netProfit).toBe(0)
 
     db.close()
   })

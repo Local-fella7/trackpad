@@ -1,5 +1,18 @@
 <script setup lang="ts">
-import { LayoutDashboard, FileText, FileSpreadsheet, ClipboardList, Truck, WalletCards, Receipt, BarChart3, LogOut, Plus } from 'lucide-vue-next'
+import {
+  LayoutDashboard,
+  FileText,
+  FileSpreadsheet,
+  ClipboardList,
+  Truck,
+  WalletCards,
+  Receipt,
+  BarChart3,
+  LogOut,
+  Plus,
+  PanelLeftClose,
+  PanelLeftOpen,
+} from 'lucide-vue-next'
 
 export type Page = 'dashboard' | 'orders' | 'proformas' | 'order-forms' | 'deliveries' | 'billing' | 'expenses' | 'reports'
 
@@ -15,10 +28,30 @@ const emit = defineEmits<{
   logout: []
   'new-record': []
 }>()
+
+const STORAGE_KEY = 'trackpad.sidebar.collapsed'
+const collapsed = ref(false)
+
+onMounted(() => {
+  try {
+    collapsed.value = localStorage.getItem(STORAGE_KEY) === '1'
+  } catch {
+    collapsed.value = false
+  }
+})
+
+function toggleCollapse() {
+  collapsed.value = !collapsed.value
+  try {
+    localStorage.setItem(STORAGE_KEY, collapsed.value ? '1' : '0')
+  } catch {
+    // ignore storage errors
+  }
+}
 </script>
 
 <template>
-  <aside class="sidebar">
+  <aside class="sidebar" :class="{ collapsed }">
     <!-- Brand -->
     <div class="brand">
       <span class="logo-mark">TP</span>
@@ -26,10 +59,20 @@ const emit = defineEmits<{
         <span>WORKSPACE</span>
         <strong>TRACKPAD</strong>
       </div>
+      <button
+        type="button"
+        class="collapse-btn"
+        :title="collapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+        :aria-label="collapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+        @click="toggleCollapse"
+      >
+        <PanelLeftOpen v-if="collapsed" :size="16" />
+        <PanelLeftClose v-else :size="16" />
+      </button>
     </div>
 
     <!-- New Order CTA -->
-    <button class="new-btn" type="button" @click="emit('new-record')">
+    <button class="new-btn" type="button" title="New Order" @click="emit('new-record')">
       <Plus :size="17" />
       <span>New Order</span>
     </button>
@@ -37,37 +80,37 @@ const emit = defineEmits<{
     <!-- Navigation -->
     <div class="nav-label">MAIN MENU</div>
     <nav>
-      <button type="button" :class="{ active: page === 'dashboard' }" @click="emit('navigate', 'dashboard')">
+      <button type="button" title="Overview" :class="{ active: page === 'dashboard' }" @click="emit('navigate', 'dashboard')">
         <LayoutDashboard :size="18" />
         <span>Overview</span>
       </button>
-      <button type="button" :class="{ active: page === 'orders' }" @click="emit('navigate', 'orders')">
+      <button type="button" title="Orders" :class="{ active: page === 'orders' }" @click="emit('navigate', 'orders')">
         <FileText :size="18" />
         <span>Orders</span>
         <em v-if="deliveryCount" class="nav-badge tan" :title="`${deliveryCount} due for delivery`">{{ deliveryCount }}</em>
       </button>
-      <button type="button" :class="{ active: page === 'proformas' }" @click="emit('navigate', 'proformas')">
+      <button type="button" title="Proforma Invoices" :class="{ active: page === 'proformas' }" @click="emit('navigate', 'proformas')">
         <FileSpreadsheet :size="18" />
         <span>Proforma Invoices</span>
       </button>
-      <button type="button" :class="{ active: page === 'order-forms' }" @click="emit('navigate', 'order-forms')">
+      <button type="button" title="Order Forms" :class="{ active: page === 'order-forms' }" @click="emit('navigate', 'order-forms')">
         <ClipboardList :size="18" />
         <span>Order Forms</span>
       </button>
-      <button type="button" :class="{ active: page === 'deliveries' }" @click="emit('navigate', 'deliveries')">
+      <button type="button" title="Delivery Notes" :class="{ active: page === 'deliveries' }" @click="emit('navigate', 'deliveries')">
         <Truck :size="18" />
         <span>Delivery Notes</span>
       </button>
-      <button type="button" :class="{ active: page === 'billing' }" @click="emit('navigate', 'billing')">
+      <button type="button" title="Billing" :class="{ active: page === 'billing' }" @click="emit('navigate', 'billing')">
         <WalletCards :size="18" />
         <span>Billing</span>
         <em v-if="unpaidCount" class="nav-badge rust" :title="`${unpaidCount} unpaid orders`">{{ unpaidCount }}</em>
       </button>
-      <button type="button" :class="{ active: page === 'expenses' }" @click="emit('navigate', 'expenses')">
+      <button type="button" title="Expenses" :class="{ active: page === 'expenses' }" @click="emit('navigate', 'expenses')">
         <Receipt :size="18" />
         <span>Expenses</span>
       </button>
-      <button type="button" :class="{ active: page === 'reports' }" @click="emit('navigate', 'reports')">
+      <button type="button" title="Reports" :class="{ active: page === 'reports' }" @click="emit('navigate', 'reports')">
         <BarChart3 :size="18" />
         <span>Reports</span>
       </button>
@@ -104,6 +147,73 @@ const emit = defineEmits<{
   flex-shrink: 0;
   border-right: 1px solid rgba(248, 250, 229, 0.12);
   box-shadow: 4px 0 24px rgba(38, 33, 29, 0.08);
+  transition: width 0.2s ease, padding 0.2s ease;
+}
+
+.collapse-btn {
+  margin-left: auto;
+  border: 0;
+  background: rgba(248, 250, 229, 0.1);
+  color: rgba(248, 250, 229, 0.85);
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.collapse-btn:hover {
+  background: rgba(248, 250, 229, 0.2);
+  color: #F8FAE5;
+}
+
+.sidebar.collapsed {
+  width: 72px;
+  padding: 20px 10px;
+}
+
+.sidebar.collapsed .brand {
+  flex-direction: column;
+  gap: 8px;
+  justify-content: center;
+  padding: 0;
+}
+
+.sidebar.collapsed .collapse-btn {
+  margin-left: 0;
+}
+
+.sidebar.collapsed .brand-text,
+.sidebar.collapsed .nav-label,
+.sidebar.collapsed nav button span,
+.sidebar.collapsed .nav-badge,
+.sidebar.collapsed .new-btn span,
+.sidebar.collapsed .user-text {
+  display: none;
+}
+
+.sidebar.collapsed .new-btn {
+  padding: 10px;
+  justify-content: center;
+}
+
+.sidebar.collapsed nav button {
+  justify-content: center;
+  padding: 11px;
+}
+
+.sidebar.collapsed .user-footer {
+  flex-direction: column;
+  gap: 8px;
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.sidebar.collapsed .user-info {
+  flex: none;
 }
 
 /* Brand */

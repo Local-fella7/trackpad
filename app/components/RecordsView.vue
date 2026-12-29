@@ -61,83 +61,59 @@ const money = (n: number) => `${new Intl.NumberFormat('en-TZ', { maximumFraction
 const date = (v?: string) => formatDate(v, '—')
 const update = (value: Record<string, any>) => emit('update', value)
 
-const preset = (kind: 'today' | 'week' | 'month') => {
-  const today = new Date()
-  const iso = (value: Date) =>
-    `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`
-  const from = new Date(today)
-  let to = new Date(today)
-  if (kind === 'week') {
-    from.setDate(today.getDate() - today.getDay())
-    to.setDate(from.getDate() + 6)
-  }
-  if (kind === 'month') {
-    from.setDate(1)
-    to = new Date(today.getFullYear(), today.getMonth() + 1, 0)
-  }
-  update({ dateFrom: iso(from), dateTo: iso(to), page: 1 })
-}
+const isoLocal = (value: Date) =>
+  `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`
 
-const selectedMonth = computed(() => {
-  if (!props.dateFrom || !props.dateTo) return ''
-  const [fy, fm, fd] = props.dateFrom.split('-').map(Number)
-  if (!fy || !fm || fd !== 1) return ''
-  const lastDay = new Date(fy, fm, 0).getDate()
-  const expectedEnd = `${fy}-${String(fm).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`
-  return props.dateTo === expectedEnd ? `${fy}-${String(fm).padStart(2, '0')}` : ''
-})
-
-const selectedDay = computed(() =>
-  props.dateFrom && props.dateTo && props.dateFrom === props.dateTo ? props.dateFrom : '',
-)
-
-function applyParticularMonth(ym: string) {
-  if (!/^\d{4}-\d{2}$/.test(ym)) {
-    update({ dateFrom: '', dateTo: '', page: 1 })
-    return
-  }
-  const [y, m] = ym.split('-').map(Number)
-  const lastDay = new Date(y!, m!, 0).getDate()
-  update({
-    dateFrom: `${ym}-01`,
-    dateTo: `${ym}-${String(lastDay).padStart(2, '0')}`,
-    page: 1,
-  })
-}
-
-function applyParticularDay(day: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
-    update({ dateFrom: '', dateTo: '', page: 1 })
-    return
-  }
-  update({ dateFrom: day, dateTo: day, page: 1 })
-}
-
-const activePreset = computed(() => {
+const periodMode = computed<'all' | 'today' | 'week' | 'month' | 'range'>(() => {
   if (!props.dateFrom && !props.dateTo) return 'all'
   const now = new Date()
-  const iso = (d: Date) =>
-    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-  const todayStr = iso(now)
+  const todayStr = isoLocal(now)
   if (props.dateFrom === todayStr && props.dateTo === todayStr) return 'today'
   const weekStart = new Date(now)
   weekStart.setDate(now.getDate() - now.getDay())
   const weekEnd = new Date(weekStart)
   weekEnd.setDate(weekStart.getDate() + 6)
-  if (props.dateFrom === iso(weekStart) && props.dateTo === iso(weekEnd)) return 'week'
-  if (selectedMonth.value) return 'month'
-  if (selectedDay.value) return 'day'
+  if (props.dateFrom === isoLocal(weekStart) && props.dateTo === isoLocal(weekEnd)) return 'week'
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
+  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0)
+  if (props.dateFrom === isoLocal(monthStart) && props.dateTo === isoLocal(monthEnd)) return 'month'
   return 'range'
 })
 
-const periodLabel = computed(() => {
-  if (activePreset.value === 'today') return `Today (${date(props.dateFrom)})`
-  if (activePreset.value === 'week') return `This Week (${date(props.dateFrom)} – ${date(props.dateTo)})`
-  if (activePreset.value === 'month' && selectedMonth.value) {
-    const [y, m] = selectedMonth.value.split('-').map(Number)
-    return new Date(y!, (m || 1) - 1, 1).toLocaleDateString('en-TZ', { month: 'long', year: 'numeric' })
+function onPeriodChange(mode: string) {
+  const today = new Date()
+  if (mode === 'all') {
+    update({ dateFrom: '', dateTo: '', page: 1 })
+    return
   }
-  if (activePreset.value === 'day' && selectedDay.value) return date(selectedDay.value)
+  if (mode === 'today') {
+    const t = isoLocal(today)
+    update({ dateFrom: t, dateTo: t, page: 1 })
+    return
+  }
+  if (mode === 'week') {
+    const from = new Date(today)
+    from.setDate(today.getDate() - today.getDay())
+    const to = new Date(from)
+    to.setDate(from.getDate() + 6)
+    update({ dateFrom: isoLocal(from), dateTo: isoLocal(to), page: 1 })
+    return
+  }
+  if (mode === 'month') {
+    const from = new Date(today.getFullYear(), today.getMonth(), 1)
+    const to = new Date(today.getFullYear(), today.getMonth() + 1, 0)
+    update({ dateFrom: isoLocal(from), dateTo: isoLocal(to), page: 1 })
+    return
+  }
+  // 'range' -> keep current dates (or leave ready for user to enter From / To)
+}
+
+const periodLabel = computed(() => {
+  if (periodMode.value === 'today') return `Today (${date(props.dateFrom)})`
+  if (periodMode.value === 'week') return `This Week (${date(props.dateFrom)} – ${date(props.dateTo)})`
+  if (periodMode.value === 'month') {
+    return new Date().toLocaleDateString('en-TZ', { month: 'long', year: 'numeric' })
+  }
   if (props.dateFrom && props.dateTo) return `${date(props.dateFrom)} – ${date(props.dateTo)}`
   if (props.dateFrom) return `From ${date(props.dateFrom)}`
   if (props.dateTo) return `Up to ${date(props.dateTo)}`
@@ -172,6 +148,20 @@ const toggle = (key: string) => {
           placeholder="Search client, order or invoice"
           @input="update({ search: ($event.target as HTMLInputElement).value, page: 1 })"
         />
+      </label>
+      <label>
+        <span>Period</span>
+        <select
+          class="form-select"
+          :value="periodMode"
+          @change="onPeriodChange(($event.target as HTMLSelectElement).value)"
+        >
+          <option value="all">All Time</option>
+          <option value="today">Today</option>
+          <option value="week">This Week</option>
+          <option value="month">This Month</option>
+          <option value="range">Date Range</option>
+        </select>
       </label>
       <label>
         <span>From ({{ dateFrom ? date(dateFrom) : 'dd-mm-yyyy' }})</span>
@@ -218,37 +208,11 @@ const toggle = (key: string) => {
 
     <div class="period-summary-bar">
       <div class="period-count-badge">
+        <CalendarDays :size="15" />
         <strong>{{ total }}</strong>
         <span>order{{ total === 1 ? '' : 's' }} prepared / recorded for <b>{{ periodLabel }}</b></span>
       </div>
-      <div class="period-quick-pickers">
-        <label class="mini-picker">
-          <span>Particular Day</span>
-          <input
-            type="date"
-            :value="selectedDay"
-            @change="applyParticularDay(($event.target as HTMLInputElement).value)"
-          />
-        </label>
-        <label class="mini-picker">
-          <span>Particular Month</span>
-          <input
-            type="month"
-            :value="selectedMonth"
-            @change="applyParticularMonth(($event.target as HTMLInputElement).value)"
-          />
-        </label>
-      </div>
-    </div>
-
-    <div class="filter-footer">
-      <div class="presets">
-        <CalendarDays :size="15" />
-        <button type="button" :class="{ active: activePreset === 'today' }" @click="preset('today')">Today</button>
-        <button type="button" :class="{ active: activePreset === 'week' }" @click="preset('week')">This week</button>
-        <button type="button" :class="{ active: activePreset === 'month' }" @click="preset('month')">This month</button>
-      </div>
-      <span>
+      <span class="active-filter-count">
         <Filter :size="14" /> {{ [search, dateFrom, dateTo, status, filter].filter(Boolean).length }} active filters
       </span>
     </div>

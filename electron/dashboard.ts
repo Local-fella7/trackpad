@@ -89,7 +89,7 @@ export function getDashboardData(
           `SELECT COALESCE(SUM(p.amount_minor),0) AS total
            FROM payments p
            JOIN records r ON r.id = p.record_id
-           WHERE r.deleted_at IS NULL AND p.payment_date LIKE ?`,
+           WHERE r.deleted_at IS NULL AND r.record_date LIKE ?`,
         )
         .get(monthPattern) as { total: number }
     ).total,
@@ -131,7 +131,7 @@ export function getDashboardData(
            FROM records r JOIN statuses s ON s.id=r.status_id
            WHERE r.deleted_at IS NULL
              AND LOWER(s.name) <> 'cancelled'
-             AND ${effectiveDateExpr} LIKE ?
+             AND r.record_date LIKE ?
              AND r.grand_total_minor > COALESCE((SELECT SUM(p.amount_minor) FROM payments p WHERE p.record_id=r.id),0)`,
         )
         .get(monthPattern) as { total: number }
@@ -144,7 +144,7 @@ export function getDashboardData(
          FROM records r JOIN statuses s ON s.id=r.status_id
          WHERE r.deleted_at IS NULL
            AND LOWER(s.name) <> 'cancelled'
-           AND ${effectiveDateExpr} LIKE ?
+           AND r.record_date LIKE ?
            AND r.grand_total_minor > COALESCE((SELECT SUM(p.amount_minor) FROM payments p WHERE p.record_id=r.id),0)`,
       )
       .get(monthPattern) as { count: number }
