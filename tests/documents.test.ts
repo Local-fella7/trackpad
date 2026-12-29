@@ -245,6 +245,9 @@ describe('Documents repository & safe auto-numbering', () => {
     expect(deliveryHtml).toContain('Received by / Imepokelewa:')
     expect(deliveryHtml).toContain('/branding/ms-header.png')
     expect(deliveryHtml).toContain('/branding/ms-footer.png')
+    expect(deliveryHtml).toContain('class="print-shell"')
+    expect(deliveryHtml).toContain('class="print-footer-spacer"')
+    expect(deliveryHtml).toContain('position: fixed;')
 
     db.close()
   })

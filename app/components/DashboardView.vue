@@ -20,6 +20,7 @@ import {
   Wallet,
 } from 'lucide-vue-next'
 import { formatDate } from '../../shared/date'
+import DatePicker from './DatePicker.vue'
 import StatusProgress from './StatusProgress.vue'
 
 const props = defineProps<{
@@ -501,12 +502,9 @@ const activityBars = computed(() => {
               <button type="button" class="today-btn" @click="setDeliveryDay(todayIso())">Today</button>
               <button type="button" title="Next day" @click="shiftDeliveryDay(1)"><ChevronRight :size="15" /></button>
             </div>
-            <input
-              class="delivery-date-input"
-              type="date"
-              :value="activeDeliveryDay"
-              @change="setDeliveryDay(($event.target as HTMLInputElement).value)"
-            />
+            <div class="delivery-picker-wrap">
+              <DatePicker :model-value="activeDeliveryDay" @change="setDeliveryDay" />
+            </div>
           </div>
         </div>
 
@@ -929,14 +927,8 @@ const activityBars = computed(() => {
   flex-wrap: wrap;
 }
 
-.delivery-date-input {
-  border: 1px solid #dcd3bd;
-  border-radius: 9px;
-  padding: 6px 10px;
-  font: inherit;
-  font-size: 12.5px;
-  background: #ffffff;
-  color: #26211d;
+.delivery-picker-wrap {
+  width: 170px;
 }
 
 .delivery-columns {

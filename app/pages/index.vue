@@ -6,6 +6,7 @@ import { cloneIpcPayload, cloneRecordItems } from '../../shared/record-payload'
 import { SECURITY_QUESTIONS } from '../../shared/security-questions'
 import AppSidebar, { type Page } from '../components/AppSidebar.vue'
 import BillingView from '../components/BillingView.vue'
+import DatePicker from '../components/DatePicker.vue'
 import ExpensesView from '../components/ExpensesView.vue'
 import OrderDeliveryFormsView from '../components/OrderDeliveryFormsView.vue'
 import ProformaInvoicesView from '../components/ProformaInvoicesView.vue'
@@ -1162,7 +1163,7 @@ onMounted(boot)
           <!-- Step 1 -->
           <fieldset v-if="step === 1">
             <div class="fields">
-              <label>Order date ({{ date(form.recordDate) }}) *<input v-model="form.recordDate" type="date" required /></label>
+              <div class="field-block"><span>Order date *</span><DatePicker v-model="form.recordDate" :required="true" /></div>
               <label>Order number<input v-model="form.recordNumber" readonly class="readonly-input" /></label>
               <label>Client name *<input v-model="form.clientName" placeholder="Client or organization" required /></label>
               <label>Contacts<input v-model="form.contacts" placeholder="Phone or email" /></label>
@@ -1233,7 +1234,7 @@ onMounted(boot)
           <!-- Step 3 -->
           <fieldset v-if="step === 3">
             <div class="fields">
-              <label>Event date ({{ date(form.eventDate) }})<input v-model="form.eventDate" type="date" /></label>
+              <div class="field-block"><span>Event date</span><DatePicker v-model="form.eventDate" :clearable="true" placeholder="Select event date…" /></div>
               <label>Proforma invoice number<input v-model="form.proformaNo" /></label>
               <label>Invoice number<input v-model="form.invoiceNo" /></label>
               <label>Order form number<input v-model="form.orderFormNo" /></label>
@@ -1675,6 +1676,7 @@ onMounted(boot)
 
 .auth label,
 .fields label,
+.fields .field-block,
 .totals label,
 .notes {
   display: grid;

@@ -15,6 +15,7 @@ import Swal from 'sweetalert2'
 import { formatDate } from '../../shared/date'
 import type { DocumentRecord, PendingOrderRow, SequenceGroup, SequenceStatus } from '../../shared/document-types'
 import DocumentPreviewModal from './DocumentPreviewModal.vue'
+import DatePicker from './DatePicker.vue'
 
 const props = defineProps<{
   kind: 'order_form' | 'delivery_note'
@@ -480,10 +481,10 @@ onMounted(loadAll)
 
         <div class="dialog-body">
           <div class="grid-2">
-            <label class="field">
+            <div class="field">
               <span>Document Date</span>
-              <input v-model="formDetails.issueDate" type="date" />
-            </label>
+              <DatePicker v-model="formDetails.issueDate" :required="true" />
+            </div>
 
             <label v-if="kind === 'order_form'" class="field">
               <span>Alternate Phone No.</span>
@@ -492,14 +493,14 @@ onMounted(loadAll)
           </div>
 
           <div v-if="kind === 'order_form'" class="grid-2" style="margin-top: 10px">
-            <label class="field">
+            <div class="field">
               <span>Preferred Set-up Date</span>
-              <input v-model="formDetails.setupDate" type="date" />
-            </label>
-            <label class="field">
+              <DatePicker v-model="formDetails.setupDate" :clearable="true" placeholder="Optional set-up date…" />
+            </div>
+            <div class="field">
               <span>Preferred Take Down Date</span>
-              <input v-model="formDetails.takedownDate" type="date" />
-            </label>
+              <DatePicker v-model="formDetails.takedownDate" :clearable="true" placeholder="Optional take down date…" />
+            </div>
           </div>
 
           <label v-if="kind === 'order_form'" class="field" style="margin-top: 10px">

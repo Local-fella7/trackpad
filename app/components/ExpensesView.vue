@@ -14,6 +14,7 @@ import {
 import Swal from 'sweetalert2'
 import { formatDate } from '../../shared/date'
 import { EXPENSE_TYPES, PAYMENT_MODES, type ExpenseRecord } from '../../shared/expense-types'
+import DatePicker from './DatePicker.vue'
 
 const emit = defineEmits<{ refresh: [] }>()
 
@@ -298,10 +299,10 @@ onMounted(load)
           </label>
 
           <div class="two-col">
-            <label class="field">
+            <div class="field">
               <span>Date *</span>
-              <input v-model="form.expenseDate" type="date" />
-            </label>
+              <DatePicker v-model="form.expenseDate" :required="true" />
+            </div>
             <label class="field">
               <span>Amount (TZS) *</span>
               <input v-model.number="form.amountMinor" type="number" min="0" step="500" placeholder="0" />

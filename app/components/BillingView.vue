@@ -17,6 +17,7 @@ import {
 } from 'lucide-vue-next'
 import Swal from 'sweetalert2'
 import { formatDate } from '../../shared/date'
+import DatePicker from './DatePicker.vue'
 import DateRangePicker from './DateRangePicker.vue'
 
 const emit = defineEmits<{ refresh: [] }>()
@@ -537,10 +538,10 @@ onMounted(load)
               required
             />
           </label>
-          <label class="form-label">
-            Payment date ({{ date(form.paymentDate) }}) *
-            <input v-model="form.paymentDate" type="date" class="form-control" required />
-          </label>
+          <div class="form-label">
+            <span>Payment date *</span>
+            <DatePicker v-model="form.paymentDate" :required="true" />
+          </div>
           <label class="form-label">
             Method
             <select v-model="form.method" class="form-select">

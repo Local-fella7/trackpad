@@ -382,6 +382,34 @@ export function buildDocumentHtml(doc: DocumentRecord, assets: DocumentBrandingA
       background: #ffffff;
       position: relative;
     }
+    .print-shell {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .print-shell > thead > tr > td,
+    .print-shell > tbody > tr > td,
+    .print-shell > tfoot > tr > td {
+      padding: 0;
+      border: 0;
+      vertical-align: top;
+    }
+    .print-top-spacer {
+      display: none;
+    }
+    .print-footer-spacer {
+      display: none;
+    }
+    .items-table thead {
+      display: table-header-group;
+    }
+    .items-table tr,
+    .payment-grid,
+    .payment-terms,
+    .sig-group,
+    .delivery-signoff {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
     .ms-header {
       width: 100%;
     }
@@ -751,14 +779,56 @@ export function buildDocumentHtml(doc: DocumentRecord, assets: DocumentBrandingA
       text-align: center;
       margin-top: auto;
     }
+    @media print {
+      html, body {
+        width: 210mm;
+        height: auto;
+      }
+      .page {
+        width: 210mm;
+        min-height: 0;
+        display: block;
+      }
+      .print-shell > tfoot {
+        display: table-footer-group;
+      }
+      .print-footer-spacer {
+        display: block;
+        height: 22mm;
+      }
+      .ms-footer,
+      .ms-footer-fallback {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        width: 210mm;
+        margin-top: 0;
+        z-index: 100;
+        background: #ffffff;
+      }
+    }
   </style>
 </head>
 <body>
   <div class="page">
-    ${buildHeaderHtml(assets, showTin)}
-    <main class="doc-body">
-      ${bodyHtml}
-    </main>
+    <table class="print-shell">
+      <tbody>
+        <tr>
+          <td>
+            ${buildHeaderHtml(assets, showTin)}
+            <main class="doc-body">
+              ${bodyHtml}
+            </main>
+          </td>
+        </tr>
+      </tbody>
+      <tfoot>
+        <tr>
+          <td><div class="print-footer-spacer" aria-hidden="true"></div></td>
+        </tr>
+      </tfoot>
+    </table>
     ${buildFooterHtml(assets)}
   </div>
 </body>

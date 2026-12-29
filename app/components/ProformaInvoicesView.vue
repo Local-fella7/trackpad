@@ -17,6 +17,7 @@ import {
 import Swal from 'sweetalert2'
 import { formatDate } from '../../shared/date'
 import type { DocumentRecord, PendingOrderRow, SequenceStatus } from '../../shared/document-types'
+import DatePicker from './DatePicker.vue'
 import DocumentPreviewModal from './DocumentPreviewModal.vue'
 
 const emit = defineEmits<{ refresh: [] }>()
@@ -559,10 +560,10 @@ onMounted(loadAll)
         </header>
 
         <div class="dialog-body">
-          <label class="field">
+          <div class="field">
             <span>Proforma Issue Date</span>
-            <input v-model="proformaForm.issueDate" type="date" />
-          </label>
+            <DatePicker v-model="proformaForm.issueDate" :required="true" />
+          </div>
 
           <div class="comment-header">
             <span>Comment / Payment Terms (optional)</span>
@@ -649,10 +650,10 @@ onMounted(loadAll)
           </div>
 
           <div class="meta-row">
-            <label class="field">
+            <div class="field">
               <span>{{ amendTarget === 'invoice' ? 'Invoice Issue Date' : 'Proforma Issue Date' }}</span>
-              <input v-model="amendForm.issueDate" type="date" />
-            </label>
+              <DatePicker v-model="amendForm.issueDate" :required="true" />
+            </div>
             <label class="field">
               <span>Discount (TZS)</span>
               <input v-model.number="amendForm.discountMinor" type="number" min="0" step="1000" />

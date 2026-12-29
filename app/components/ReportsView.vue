@@ -21,6 +21,7 @@ import {
   WalletCards,
 } from 'lucide-vue-next'
 import { formatDate, formatDateTime, formatReportPeriod } from '../../shared/date'
+import DatePicker from './DatePicker.vue'
 
 const props = defineProps<{
   report: any
@@ -312,18 +313,14 @@ watch([totalPages, totalRows], () => {
 
           <!-- Contextual Filters for the Active Report -->
           <div v-if="type === 'daily'" class="filter-item">
-            <label>
-              <span>Report Date ({{ formatDate(day) }})</span>
-              <input
-                class="form-control"
-                :value="day"
-                type="date"
-                @change="
-                  emit('update:day', ($event.target as HTMLInputElement).value);
-                  emit('preview')
-                "
+            <div class="report-date-field">
+              <span>Report Date</span>
+              <DatePicker
+                :model-value="day"
+                :required="true"
+                @change="v => { emit('update:day', v); emit('preview') }"
               />
-            </label>
+            </div>
           </div>
 
           <div v-else-if="type === 'monthly' || type === 'expenses'" class="filter-item">
