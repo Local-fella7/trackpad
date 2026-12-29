@@ -26,6 +26,7 @@ export function asIpcError(error: unknown): IpcError {
     ORDER_HAS_NO_ITEMS: 'This order has no line items. Add items to the order first.',
     DOCUMENT_NOT_FOUND: 'The requested document could not be found.',
     INVALID_EXPENSE: 'Please enter a valid expense title, date, amount, type, and payment mode.',
+    FUTURE_EXPENSE_DATE: 'Expense date cannot be in the future. Please select today or an earlier date.',
     EXPENSE_NOT_FOUND: 'The requested expense could not be found.',
     SECURITY_QUESTIONS_NOT_SET: 'No security questions are configured for this account. Use your recovery key instead.',
     INVALID_SECURITY_ANSWERS: 'The security question answers do not match. Please try again.',

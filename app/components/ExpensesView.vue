@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import {
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
   Edit3,
   Plus,
   Receipt,
   RotateCcw,
   Search,
   Trash2,
-  TrendingDown,
-  TrendingUp,
-  Wallet,
   X,
 } from 'lucide-vue-next'
 import Swal from 'sweetalert2'
@@ -27,6 +28,31 @@ const busy = ref(false)
 
 const rows = ref<ExpenseRecord[]>([])
 const totalExpenses = ref(0)
+
+const pad2 = (n: number) => String(n).padStart(2, '0')
+const todayIso = computed(() => {
+  const d = new Date()
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+})
+
+// Pagination
+const page = ref(1)
+const pageSize = ref(10)
+const totalPages = computed(() => Math.max(1, Math.ceil(rows.value.length / pageSize.value)))
+const visibleRows = computed(() => {
+  const start = (page.value - 1) * pageSize.value
+  return rows.value.slice(start, start + pageSize.value)
+})
+const pages = computed(() =>
+  Array.from(
+    { length: Math.min(totalPages.value, 5) },
+    (_, index) => Math.max(1, Math.min(totalPages.value - 4, page.value - 2)) + index,
+  ),
+)
+
+watch([totalPages, pageSize], () => {
+  if (page.value > totalPages.value) page.value = totalPages.value
+})
 
 const modalOpen = ref(false)
 const editId = ref<number | null>(null)
@@ -71,6 +97,7 @@ async function load() {
 }
 
 watch([selectedMonth, search, expenseTypeFilter, paymentModeFilter], () => {
+  page.value = 1
   void load()
 })
 
@@ -79,12 +106,14 @@ function resetFilters() {
   search.value = ''
   expenseTypeFilter.value = ''
   paymentModeFilter.value = ''
+  page.value = 1
 }
 
 function openCreate() {
   editId.value = null
-  const today = new Date().toISOString().slice(0, 10)
-  const defaultDate = today.startsWith(selectedMonth.value) ? today : `${selectedMonth.value}-01`
+  const today = todayIso.value
+  const candidate = today.startsWith(selectedMonth.value) ? today : `${selectedMonth.value}-01`
+  const defaultDate = candidate > today ? today : candidate
   Object.assign(form, {
     title: '',
     expenseDate: defaultDate,
@@ -258,7 +287,7 @@ onMounted(load)
             </tr>
           </thead>
           <tbody>
-            <tr v-for="row in rows" :key="row.id">
+            <tr v-for="row in visibleRows" :key="row.id">
               <td>{{ date(row.expense_date) }}</td>
               <td><strong>{{ row.title }}</strong></td>
               <td><span class="pill tan">{{ row.expense_type }}</span></td>
@@ -278,6 +307,59 @@ onMounted(load)
             </tr>
           </tbody>
         </table>
+
+        <footer class="pagination-bar">
+          <div class="pagination-info">
+            <span>
+              Showing {{ rows.length ? (page - 1) * pageSize + 1 : 0 }}–{{ Math.min(page * pageSize, rows.length) }} of
+              {{ rows.length }}
+            </span>
+            <label class="page-size-selector">
+              <span>Rows per page:</span>
+              <select v-model.number="pageSize" @change="page = 1">
+                <option :value="10">10</option>
+                <option :value="25">25</option>
+                <option :value="50">50</option>
+                <option :value="100">100</option>
+              </select>
+            </label>
+          </div>
+          <div class="pagination-controls">
+            <button type="button" :disabled="page <= 1" title="First page" aria-label="First page" @click="page = 1">
+              <ChevronsLeft :size="16" />
+            </button>
+            <button type="button" :disabled="page <= 1" title="Previous page" aria-label="Previous page" @click="page -= 1">
+              <ChevronLeft :size="16" />
+            </button>
+            <button
+              v-for="item in pages"
+              :key="item"
+              type="button"
+              :class="{ active: item === page }"
+              @click="page = item"
+            >
+              {{ item }}
+            </button>
+            <button
+              type="button"
+              :disabled="page >= totalPages"
+              title="Next page"
+              aria-label="Next page"
+              @click="page += 1"
+            >
+              <ChevronRight :size="16" />
+            </button>
+            <button
+              type="button"
+              :disabled="page >= totalPages"
+              title="Last page"
+              aria-label="Last page"
+              @click="page = totalPages"
+            >
+              <ChevronsRight :size="16" />
+            </button>
+          </div>
+        </footer>
       </div>
     </div>
 
@@ -300,8 +382,8 @@ onMounted(load)
 
           <div class="two-col">
             <div class="field">
-              <span>Date *</span>
-              <DatePicker v-model="form.expenseDate" :required="true" />
+              <span>Date * (today or earlier)</span>
+              <DatePicker v-model="form.expenseDate" :required="true" :max-date="todayIso" />
             </div>
             <label class="field">
               <span>Amount (TZS) *</span>
@@ -714,6 +796,80 @@ th {
   padding: 14px 22px;
   border-top: 1px solid #e5dec9;
   background: #fcfcf6;
+}
+
+.pagination-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 20px;
+  background: #fcfcf6;
+  border-top: 1px solid #efe9d8;
+}
+
+.pagination-info {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 12.5px;
+  color: #5c534c;
+  font-weight: 600;
+}
+
+.page-size-selector {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.page-size-selector select {
+  border: 1px solid #dcd3bd;
+  border-radius: 7px;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 12px;
+  background: #ffffff;
+  color: #26211d;
+}
+
+.pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pagination-controls button {
+  min-width: 32px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid #e5dec9;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #26211d;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.pagination-controls button:hover:not(:disabled) {
+  background: #f8fae5;
+  border-color: #43766c;
+}
+
+.pagination-controls button.active {
+  background: #43766c;
+  border-color: #43766c;
+  color: #f8fae5;
+}
+
+.pagination-controls button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 @media (max-width: 900px) {

@@ -176,6 +176,72 @@ describe('Expenses, Cash-Basis Net Profit, and Daily Deliveries', () => {
     db.close()
   })
 
+  it('rejects future expense dates and builds Cashflow summary and detailed reports matching dashboard net profit', () => {
+    const db = createTestDb()
+    const tomorrow = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+    expect(() =>
+      createExpense(
+        db,
+        {
+          title: 'Future Expense',
+          expenseDate: tomorrow,
+          amountMinor: 50000,
+          expenseType: 'Fuel',
+          paymentMode: 'Cash',
+        },
+        null,
+      ),
+    ).toThrow('FUTURE_EXPENSE_DATE')
+
+    const decOrder = seedOrder(db, {
+      clientName: 'CASHFLOW CLIENT',
+      recordDate: '2026-11-18',
+      eventDate: '2026-12-10',
+      total: 800000,
+    })
+    addPayment(db, { recordId: decOrder, amountMinor: 500000, paymentDate: '2026-11-20', method: 'NMB' })
+
+    createExpense(
+      db,
+      {
+        title: 'Transport Van',
+        expenseDate: '2026-12-08',
+        amountMinor: 120000,
+        expenseType: 'Transport',
+        paymentMode: 'Cash',
+      },
+      null,
+    )
+    createExpense(
+      db,
+      {
+        title: 'Flowers Bulk',
+        expenseDate: '2026-12-09',
+        amountMinor: 80000,
+        expenseType: 'Materials / Decor',
+        paymentMode: 'Mobile Money',
+      },
+      null,
+    )
+
+    const summary = getReportData(db, 'cashflow', { month: '2026-12', mode: 'summary' })
+    expect(summary.rows.length).toBe(3) // 1 inflow row + 2 expense categories
+    expect((summary.summary[0] as any).collected_minor).toBe(500000)
+    expect((summary.summary[0] as any).expenses_minor).toBe(200000)
+    expect((summary.summary[0] as any).total_minor).toBe(300000)
+
+    const detailed = getReportData(db, 'cashflow', { month: '2026-12', mode: 'detailed' })
+    expect(detailed.rows.length).toBe(3) // 1 payment + 2 expenses
+    expect((detailed.summary[0] as any).collected_minor).toBe(500000)
+    expect((detailed.summary[0] as any).expenses_minor).toBe(200000)
+    expect((detailed.summary[0] as any).total_minor).toBe(300000)
+
+    const dash = getDashboardData(db, '2026-12-29', 30, '2026-12')
+    expect(dash.netProfit).toBe((summary.summary[0] as any).total_minor)
+
+    db.close()
+  })
+
   it('groups daily deliveries by event_date and allows marking unpaid orders delivered', () => {
     const db = createTestDb()
     const orderPending = seedOrder(db, {

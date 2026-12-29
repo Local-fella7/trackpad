@@ -590,6 +590,7 @@ const reportType = ref<
   | 'general'
   | 'daily'
   | 'monthly'
+  | 'cashflow'
   | 'expenses'
   | 'upcoming-events'
   | 'unpaid-invoices'
@@ -601,6 +602,7 @@ const report = ref<any>(null)
 const reportDay = ref(new Date().toISOString().slice(0, 10))
 const reportMonth = ref(new Date().toISOString().slice(0, 7))
 const reportDays = ref(7)
+const reportMode = ref<'summary' | 'detailed'>('summary')
 const reportBusy = ref('')
 const savedReportPath = ref('')
 const savedReportBytes = ref(0)
@@ -613,9 +615,11 @@ async function previewReport() {
     const params =
       reportType.value === 'daily'
         ? { day: reportDay.value }
-        : reportType.value === 'monthly' || reportType.value === 'expenses'
-          ? { month: reportMonth.value }
-          : { days: reportDays.value }
+        : reportType.value === 'cashflow'
+          ? { month: reportMonth.value, mode: reportMode.value }
+          : reportType.value === 'monthly' || reportType.value === 'expenses'
+            ? { month: reportMonth.value }
+            : { days: reportDays.value }
     const r: any = await window.api!.reports!.data(reportType.value, params)
     if (!r.ok) return fail(r.error.message)
     report.value = r.data
@@ -829,6 +833,7 @@ onMounted(boot)
         :day="reportDay"
         :month="reportMonth"
         :days="reportDays"
+        :mode="reportMode"
         :busy-action="reportBusy"
         :saved-path="savedReportPath"
         :saved-bytes="savedReportBytes"
@@ -841,6 +846,7 @@ onMounted(boot)
         @update:day="value => (reportDay = value)"
         @update:month="value => (reportMonth = value)"
         @update:days="value => (reportDays = value)"
+        @update:mode="value => (reportMode = value)"
         @preview="previewReport"
         @excel="exportExcel"
         @pdf="exportPdf"

@@ -8,11 +8,13 @@ const props = withDefaults(
     placeholder?: string
     clearable?: boolean
     required?: boolean
+    maxDate?: string
   }>(),
   {
     placeholder: 'Select date…',
     clearable: false,
     required: false,
+    maxDate: '',
   },
 )
 
@@ -114,15 +116,23 @@ function shiftMonth(delta: number) {
   cursor.value = new Date(cursor.value.getFullYear(), cursor.value.getMonth() + delta, 1)
 }
 
+function isDisabledDay(iso?: string) {
+  if (!iso) return true
+  if (props.maxDate && /^\d{4}-\d{2}-\d{2}$/.test(props.maxDate) && iso > props.maxDate) return true
+  return false
+}
+
 function selectDay(iso?: string) {
-  if (!iso) return
+  if (!iso || isDisabledDay(iso)) return
   emit('update:modelValue', iso)
   emit('change', iso)
   open.value = false
 }
 
 function selectToday() {
-  selectDay(todayIso())
+  const t = todayIso()
+  if (isDisabledDay(t)) return
+  selectDay(t)
 }
 
 function clearValue() {
@@ -208,9 +218,10 @@ onBeforeUnmount(() => {
             :key="cell.key"
             type="button"
             class="dp-day"
-            :disabled="!cell.day"
+            :disabled="!cell.day || isDisabledDay(cell.iso)"
             :class="{
               empty: !cell.day,
+              disabled: Boolean(cell.day && isDisabledDay(cell.iso)),
               today: cell.isToday,
               selected: Boolean(cell.iso && cell.iso === modelValue),
             }"
@@ -370,6 +381,12 @@ onBeforeUnmount(() => {
 
 .dp-popover .dp-day.empty {
   cursor: default;
+}
+
+.dp-popover .dp-day.disabled {
+  color: #c5bdb2;
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .dp-popover .dp-day.today {

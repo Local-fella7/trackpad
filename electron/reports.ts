@@ -5,6 +5,7 @@ export const reportTypes = [
   'general',
   'daily',
   'monthly',
+  'cashflow',
   'expenses',
   'upcoming-events',
   'unpaid-invoices',
@@ -14,7 +15,7 @@ export const reportTypes = [
 ] as const
 
 export type ReportType = (typeof reportTypes)[number]
-export type ReportParams = { day?: string; month?: string; days?: number }
+export type ReportParams = { day?: string; month?: string; days?: number; mode?: 'summary' | 'detailed' }
 
 export interface ReportColumn {
   key: string
@@ -203,6 +204,152 @@ export function getReportData(db: Database.Database, type: ReportType, params: R
         )
         .all(),
       summary: [],
+    }
+  }
+
+  if (type === 'cashflow') {
+    const mode = params.mode === 'detailed' ? 'detailed' : 'summary'
+    const monthPattern = `${month}-%`
+    const effectiveDateExpr = "COALESCE(NULLIF(r.event_date, ''), r.record_date)"
+
+    if (mode === 'detailed') {
+      const columns: ReportColumn[] = [
+        { key: 'tx_date', label: 'Date', kind: 'date' },
+        { key: 'flow_type', label: 'Flow', kind: 'text' },
+        { key: 'reference', label: 'Reference', kind: 'text' },
+        { key: 'particulars', label: 'Client / Expense Title', kind: 'text' },
+        { key: 'category_mode', label: 'Category / Mode', kind: 'text' },
+        { key: 'inflow_minor', label: 'Collected', kind: 'money', total: true },
+        { key: 'outflow_minor', label: 'Expenses', kind: 'money', total: true },
+        { key: 'net_minor', label: 'Net', kind: 'money', total: true },
+      ]
+
+      const inflows = db
+        .prepare(
+          `SELECT p.payment_date AS tx_date,
+                  'Inflow' AS flow_type,
+                  COALESCE(NULLIF(r.invoice_no, ''), r.record_number, '#' || r.id) AS reference,
+                  r.client_name AS particulars,
+                  COALESCE(NULLIF(p.method, ''), 'Payment') AS category_mode,
+                  p.amount_minor AS inflow_minor,
+                  0 AS outflow_minor,
+                  p.amount_minor AS net_minor,
+                  p.id AS sort_id
+           FROM payments p
+           JOIN records r ON r.id = p.record_id
+           WHERE r.deleted_at IS NULL AND ${effectiveDateExpr} LIKE ?`,
+        )
+        .all(monthPattern) as Array<Record<string, any>>
+
+      const outflows = db
+        .prepare(
+          `SELECT e.expense_date AS tx_date,
+                  'Expense' AS flow_type,
+                  'EXP-' || e.id AS reference,
+                  e.title AS particulars,
+                  e.expense_type || ' · ' || e.payment_mode AS category_mode,
+                  0 AS inflow_minor,
+                  e.amount_minor AS outflow_minor,
+                  -e.amount_minor AS net_minor,
+                  e.id AS sort_id
+           FROM expenses e
+           WHERE e.deleted_at IS NULL AND e.expense_date LIKE ?`,
+        )
+        .all(monthPattern) as Array<Record<string, any>>
+
+      const rows = [...inflows, ...outflows].sort((a, b) => {
+        const dateCmp = String(b.tx_date || '').localeCompare(String(a.tx_date || ''))
+        if (dateCmp !== 0) return dateCmp
+        return (Number(b.sort_id) || 0) - (Number(a.sort_id) || 0)
+      })
+
+      const totalCollected = inflows.reduce((s, r) => s + Number(r.inflow_minor || 0), 0)
+      const totalExpenses = outflows.reduce((s, r) => s + Number(r.outflow_minor || 0), 0)
+      const netProfit = totalCollected - totalExpenses
+
+      return {
+        type,
+        title: 'Monthly Cashflow Statement (Detailed)',
+        period: month,
+        columns,
+        rows,
+        summary: [
+          {
+            currency: 'TZS',
+            records: rows.length,
+            collected_minor: totalCollected,
+            expenses_minor: totalExpenses,
+            total_minor: netProfit,
+          },
+        ],
+      }
+    }
+
+    // Summary mode: Collections total + Expenses grouped by type
+    const columns: ReportColumn[] = [
+      { key: 'category', label: 'Category / Line', kind: 'text' },
+      { key: 'flow_type', label: 'Type', kind: 'text' },
+      { key: 'entries', label: 'Entries', kind: 'number', total: true },
+      { key: 'inflow_minor', label: 'Collected', kind: 'money', total: true },
+      { key: 'outflow_minor', label: 'Expenses', kind: 'money', total: true },
+      { key: 'net_minor', label: 'Net Impact', kind: 'money', total: true },
+    ]
+
+    const inflowRow = db
+      .prepare(
+        `SELECT COUNT(*) AS entries, COALESCE(SUM(p.amount_minor), 0) AS total
+         FROM payments p
+         JOIN records r ON r.id = p.record_id
+         WHERE r.deleted_at IS NULL AND ${effectiveDateExpr} LIKE ?`,
+      )
+      .get(monthPattern) as { entries: number; total: number }
+
+    const expenseGroups = db
+      .prepare(
+        `SELECT expense_type AS category,
+                'Expense' AS flow_type,
+                COUNT(*) AS entries,
+                0 AS inflow_minor,
+                COALESCE(SUM(amount_minor), 0) AS outflow_minor,
+                -COALESCE(SUM(amount_minor), 0) AS net_minor
+         FROM expenses
+         WHERE deleted_at IS NULL AND expense_date LIKE ?
+         GROUP BY expense_type
+         ORDER BY outflow_minor DESC, expense_type ASC`,
+      )
+      .all(monthPattern) as Array<Record<string, any>>
+
+    const totalCollected = Number(inflowRow?.total || 0)
+    const totalExpenses = expenseGroups.reduce((s, r) => s + Number(r.outflow_minor || 0), 0)
+    const netProfit = totalCollected - totalExpenses
+
+    const rows: Array<Record<string, any>> = [
+      {
+        category: 'Client Collections (Event Month)',
+        flow_type: 'Inflow',
+        entries: Number(inflowRow?.entries || 0),
+        inflow_minor: totalCollected,
+        outflow_minor: 0,
+        net_minor: totalCollected,
+      },
+      ...expenseGroups,
+    ]
+
+    return {
+      type,
+      title: 'Monthly Cashflow Summary',
+      period: month,
+      columns,
+      rows,
+      summary: [
+        {
+          currency: 'TZS',
+          records: rows.length,
+          collected_minor: totalCollected,
+          expenses_minor: totalExpenses,
+          total_minor: netProfit,
+        },
+      ],
     }
   }
 

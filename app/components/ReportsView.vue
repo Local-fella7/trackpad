@@ -29,6 +29,7 @@ const props = defineProps<{
   day: string
   month: string
   days: number
+  mode?: 'summary' | 'detailed'
   busyAction: string
   savedPath: string
   savedBytes: number
@@ -44,6 +45,7 @@ const emit = defineEmits<{
   'update:day': [v: string]
   'update:month': [v: string]
   'update:days': [v: number]
+  'update:mode': [v: 'summary' | 'detailed']
 }>()
 
 const activeReportOpen = ref(false)
@@ -85,6 +87,15 @@ const reportCards: ReportCardInfo[] = [
     columnsHint: 'Order Date · Order No · Invoice No · Client · Total · Paid · Balance',
     accent: 'teal',
     icon: FileText,
+  },
+  {
+    id: 'cashflow',
+    tag: 'Profit & Cashflow',
+    title: 'Cashflow Statement',
+    description: 'Monthly collections, expenses, and Net Profit — switchable between Summary and Detailed ledger views.',
+    columnsHint: 'Collected · Expenses · Net Profit (Summary & Detailed)',
+    accent: 'teal',
+    icon: BarChart3,
   },
   {
     id: 'expenses',
@@ -323,7 +334,7 @@ watch([totalPages, totalRows], () => {
             </div>
           </div>
 
-          <div v-else-if="type === 'monthly' || type === 'expenses'" class="filter-item">
+          <div v-else-if="type === 'monthly' || type === 'expenses' || type === 'cashflow'" class="filter-item">
             <label>
               <span>Report Month ({{ formatReportPeriod(month) }})</span>
               <input
@@ -335,6 +346,23 @@ watch([totalPages, totalRows], () => {
                   emit('preview')
                 "
               />
+            </label>
+          </div>
+
+          <div v-if="type === 'cashflow'" class="filter-item">
+            <label>
+              <span>Cashflow View</span>
+              <select
+                class="form-select"
+                :value="mode || 'summary'"
+                @change="
+                  emit('update:mode', ($event.target as HTMLSelectElement).value as 'summary' | 'detailed');
+                  emit('preview')
+                "
+              >
+                <option value="summary">Summary (By Category)</option>
+                <option value="detailed">Detailed (All Transactions)</option>
+              </select>
             </label>
           </div>
 

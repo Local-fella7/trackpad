@@ -2,6 +2,11 @@ import type Database from 'better-sqlite3'
 import type { ExpenseInput, ExpenseListOptions, ExpenseListResult, ExpenseRecord } from '../../../shared/expense-types'
 import { writeAudit } from './audit'
 
+function localTodayIso(): string {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+}
+
 function validateExpenseInput(input: ExpenseInput) {
   const title = String(input.title ?? '').trim()
   const expenseDate = String(input.expenseDate ?? '').trim()
@@ -19,6 +24,10 @@ function validateExpenseInput(input: ExpenseInput) {
     !paymentMode
   ) {
     throw new Error('INVALID_EXPENSE')
+  }
+
+  if (expenseDate > localTodayIso()) {
+    throw new Error('FUTURE_EXPENSE_DATE')
   }
 
   return { title, expenseDate, amountMinor, expenseType, paymentMode, description }
