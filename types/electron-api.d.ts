@@ -6,7 +6,17 @@ declare global {
       run: () => Promise<{ recordCount: number; pdfPath: string }>
     }
     api?: {
-      auth: { status: () => Promise<any>; setup: (input: unknown) => Promise<any>; login: (input: unknown) => Promise<any>; recover: (input: unknown) => Promise<any>; logout: () => Promise<any> }
+      auth: {
+        status: () => Promise<any>
+        setup: (input: unknown) => Promise<any>
+        login: (input: unknown) => Promise<any>
+        recover: (input: unknown) => Promise<any>
+        getSecurityQuestions: (username: string) => Promise<any>
+        setSecurityQuestions: (input: unknown) => Promise<any>
+        recoverByQuestions: (input: unknown) => Promise<any>
+        saveRecoveryKey: (input: { username: string; recoveryKey: string }) => Promise<any>
+        logout: () => Promise<any>
+      }
       records: {
         list: (input?: { search?: string; filter?: string; dateFrom?: string; dateTo?: string; status?: string; page?: number; pageSize?: number }) => Promise<{ ok: boolean; data?: { rows: unknown[]; total: number; page: number; pageSize: number; totalPages: number } }>
         create: (input: unknown) => Promise<{ ok: boolean; data?: number; error?: { message: string } }>

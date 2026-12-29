@@ -218,7 +218,7 @@ export function listRecords(db: Database.Database, options: RecordListOptions = 
          WHEN COALESCE((SELECT SUM(p.amount_minor) FROM payments p WHERE p.record_id=r.id),0)<r.grand_total_minor THEN 'Partially Paid'
          ELSE 'Fully Paid' END AS payment_status
     FROM records r JOIN statuses s ON s.id = r.status_id
-    ${conditions} ORDER BY r.record_date DESC, r.id DESC LIMIT ? OFFSET ?`,
+    ${conditions} ORDER BY r.id DESC LIMIT ? OFFSET ?`,
     )
     .all(...params, pageSize, offset)
   return { rows, total, page, pageSize, totalPages: Math.max(1, Math.ceil(total / pageSize)) }

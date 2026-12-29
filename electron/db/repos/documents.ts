@@ -231,7 +231,7 @@ export function listOrdersWithoutDocument(
          AND LOWER(s.name) <> 'cancelled'
          AND (r.${col} IS NULL OR TRIM(r.${col}) = '')
          AND (r.client_name LIKE ? COLLATE NOCASE OR COALESCE(r.record_number, '') LIKE ? COLLATE NOCASE OR COALESCE(r.location, '') LIKE ? COLLATE NOCASE)
-       ORDER BY r.record_date DESC, r.id DESC`,
+       ORDER BY r.id DESC`,
     )
     .all(term, term, term) as PendingOrderRow[]
 }

@@ -50,7 +50,7 @@ export function listExpenses(db: Database.Database, options: ExpenseListOptions 
 
   const where = `WHERE ${conditions.join(' AND ')}`
   const rows = db
-    .prepare(`SELECT * FROM expenses ${where} ORDER BY expense_date DESC, id DESC`)
+    .prepare(`SELECT * FROM expenses ${where} ORDER BY id DESC`)
     .all(...params) as ExpenseRecord[]
 
   const totalMinor = rows.reduce((sum, row) => sum + Number(row.amount_minor || 0), 0)

@@ -17,6 +17,7 @@ import {
 } from 'lucide-vue-next'
 import Swal from 'sweetalert2'
 import { formatDate } from '../../shared/date'
+import DateRangePicker from './DateRangePicker.vue'
 
 const emit = defineEmits<{ refresh: [] }>()
 
@@ -32,7 +33,7 @@ const statusFilter = ref('')
 const orderStatusFilter = ref('')
 const dateFrom = ref('')
 const dateTo = ref('')
-const sort = ref('record_date')
+const sort = ref('id')
 const direction = ref<'asc' | 'desc'>('desc')
 const page = ref(1)
 const pageSize = ref(10)
@@ -61,11 +62,18 @@ const filteredRows = computed(() => {
       if (dateTo.value && String(row.record_date || '') > dateTo.value) return false
       return true
     })
-    .sort(
-      (a, b) =>
-        (direction.value === 'asc' ? 1 : -1) *
-        String(a[sort.value] ?? '').localeCompare(String(b[sort.value] ?? ''), undefined, { numeric: true }),
-    )
+    .sort((a, b) => {
+      const dir = direction.value === 'asc' ? 1 : -1
+      const key = sort.value
+      let cmp = 0
+      if (key === 'id' || key === 'grand_total_minor' || key === 'paid_minor' || key === 'balance_minor') {
+        cmp = (Number(a[key]) || 0) - (Number(b[key]) || 0)
+      } else {
+        cmp = String(a[key] ?? '').localeCompare(String(b[key] ?? ''), undefined, { numeric: true })
+      }
+      if (cmp !== 0) return dir * cmp
+      return (Number(b.id) || 0) - (Number(a.id) || 0)
+    })
 })
 
 const totalPages = computed(() => Math.max(1, Math.ceil(filteredRows.value.length / pageSize.value)))
@@ -209,14 +217,15 @@ onMounted(load)
         <Search :size="17" />
         <input v-model="search" placeholder="Search client, order number or invoice" @input="page = 1" />
       </label>
-      <label>
-        <span>From ({{ dateFrom ? date(dateFrom) : 'dd-mm-yyyy' }})</span>
-        <input v-model="dateFrom" class="form-control" type="date" @change="page = 1" />
-      </label>
-      <label>
-        <span>To ({{ dateTo ? date(dateTo) : 'dd-mm-yyyy' }})</span>
-        <input v-model="dateTo" class="form-control" type="date" @change="page = 1" />
-      </label>
+      <div class="date-range-field">
+        <span>Date Range</span>
+        <DateRangePicker
+          :from="dateFrom"
+          :to="dateTo"
+          placeholder="Select date range…"
+          @change="r => { dateFrom = r.from; dateTo = r.to; page = 1 }"
+        />
+      </div>
       <label>
         <span>Order Status</span>
         <select v-model="orderStatusFilter" class="form-select" @change="page = 1">
@@ -567,7 +576,7 @@ onMounted(load)
   border: 1px solid #E5DEC9;
   border-radius: 16px;
   box-shadow: 0 10px 28px rgba(38, 33, 29, 0.05);
-  overflow: hidden;
+  overflow: visible;
 }
 
 .records-heading {
@@ -1113,6 +1122,18 @@ onMounted(load)
   background: #F8FAE5;
   color: #26211D;
   font-weight: 700;
+}
+
+.date-range-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.date-range-field > span {
+  font-size: 11px;
+  font-weight: 700;
+  color: #73685D;
 }
 
 .monthly-billing-strip {

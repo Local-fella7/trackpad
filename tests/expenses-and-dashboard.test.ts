@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { migrations } from '../electron/db/migrations'
 import { getDashboardData } from '../electron/dashboard'
 import { createExpense, deleteExpense, listExpenses, updateExpense } from '../electron/db/repos/expenses'
-import { addPayment } from '../electron/db/repos/payments'
-import { saveRecord, updateWorkflow } from '../electron/db/repos/records'
+import { addPayment, listBilling } from '../electron/db/repos/payments'
+import { listRecords, saveRecord, updateWorkflow } from '../electron/db/repos/records'
 import { getReportData } from '../electron/reports'
+import { normalizeSecurityAnswer } from '../shared/security-questions'
 
 function createTestDb() {
   const db = new Database(':memory:')
@@ -110,22 +111,23 @@ describe('Expenses, Cash-Basis Net Profit, and Daily Deliveries', () => {
     db.close()
   })
 
-  it('attributes payments to the order creation month (record_date) and computes monthly net profit', () => {
+  it('attributes payments to the event month (event_date) regardless of payment date and computes monthly net profit', () => {
     const db = createTestDb()
-    // Order created in November 2026, payment recorded in December 2026 -> counts as November collection, NOT December!
-    const novOrder = seedOrder(db, {
-      clientName: 'NOV ORDER PAID IN DEC',
+    // Order recorded in November 2026, event happening in December 2026, paid in November AND January -> counts for December!
+    const decEventOrder = seedOrder(db, {
+      clientName: 'DEC EVENT BOOKED IN NOV',
       recordDate: '2026-11-20',
       eventDate: '2026-12-15',
       total: 1000000,
     })
-    addPayment(db, { recordId: novOrder, amountMinor: 400000, paymentDate: '2026-12-12', method: 'Bank Transfer' })
+    addPayment(db, { recordId: decEventOrder, amountMinor: 400000, paymentDate: '2026-11-22', method: 'Bank Transfer' })
+    addPayment(db, { recordId: decEventOrder, amountMinor: 200000, paymentDate: '2027-01-05', method: 'Cash' })
 
     createExpense(
       db,
       {
-        title: 'November Staff Wages',
-        expenseDate: '2026-11-25',
+        title: 'December Staff Wages',
+        expenseDate: '2026-12-20',
         amountMinor: 150000,
         expenseType: 'Staff / Labor',
         paymentMode: 'Cash',
@@ -134,16 +136,42 @@ describe('Expenses, Cash-Basis Net Profit, and Daily Deliveries', () => {
     )
 
     const novDash = getDashboardData(db, '2026-12-29', 30, '2026-11')
-    expect(novDash.paidTotal).toBe(400000)
-    expect(novDash.outstandingTotal).toBe(600000)
-    expect(novDash.monthlyExpenses).toBe(150000)
-    expect(novDash.netProfit).toBe(250000)
+    expect(novDash.paidTotal).toBe(0)
+    expect(novDash.outstandingTotal).toBe(0)
 
     const decDash = getDashboardData(db, '2026-12-29', 30, '2026-12')
-    expect(decDash.paidTotal).toBe(0)
-    expect(decDash.outstandingTotal).toBe(0)
-    expect(decDash.monthlyExpenses).toBe(0)
-    expect(decDash.netProfit).toBe(0)
+    expect(decDash.paidTotal).toBe(600000)
+    expect(decDash.outstandingTotal).toBe(400000)
+    expect(decDash.monthlyExpenses).toBe(150000)
+    expect(decDash.netProfit).toBe(450000)
+
+    db.close()
+  })
+
+  it('orders tables by newest recorded first (id DESC) and normalizes security answers', () => {
+    const db = createTestDb()
+    const first = seedOrder(db, {
+      clientName: 'FIRST RECORDED',
+      recordDate: '2026-12-29',
+      eventDate: '2026-12-30',
+      total: 100000,
+    })
+    const second = seedOrder(db, {
+      clientName: 'LAST RECORDED',
+      recordDate: '2026-12-01', // earlier date, but recorded AFTER first -> must still appear first!
+      eventDate: '2026-12-05',
+      total: 200000,
+    })
+
+    const orders = listRecords(db)
+    expect((orders.rows[0] as any).id).toBe(second)
+    expect((orders.rows[1] as any).id).toBe(first)
+
+    const billing = listBilling(db) as any[]
+    expect(billing[0].id).toBe(second)
+    expect(billing[1].id).toBe(first)
+
+    expect(normalizeSecurityAnswer('  Arusha   City  ')).toBe('arusha city')
 
     db.close()
   })

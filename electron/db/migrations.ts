@@ -183,4 +183,10 @@ export const migrations = [
     CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(expense_date) WHERE deleted_at IS NULL;
     CREATE INDEX IF NOT EXISTS idx_expenses_type ON expenses(expense_type) WHERE deleted_at IS NULL;
   `,
+  `
+    ALTER TABLE users ADD COLUMN security_q1 TEXT;
+    ALTER TABLE users ADD COLUMN security_a1_hash TEXT;
+    ALTER TABLE users ADD COLUMN security_q2 TEXT;
+    ALTER TABLE users ADD COLUMN security_a2_hash TEXT;
+  `,
 ]

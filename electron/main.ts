@@ -7,7 +7,15 @@ import { createRecoveryKey, hashSecret, verifySecret } from './auth'
 import { getSessionUser, lockIfIdle, login, logout, touchSession } from './session'
 import { assertLoginAllowed, clearLoginFailures, recordLoginFailure } from './login-attempts'
 import { toIpcResult } from './errors'
-import { loginSchema, recoverSchema, setupSchema } from './schemas'
+import {
+  loginSchema,
+  recoverByQuestionsSchema,
+  recoverSchema,
+  saveRecoveryKeySchema,
+  setSecurityQuestionsSchema,
+  setupSchema,
+} from './schemas'
+import { normalizeSecurityAnswer } from '../shared/security-questions'
 import { openDatabase } from './db'
 import type Database from 'better-sqlite3'
 import { clearRecords, getRecord, legacyRecordCount, listRecords, nextRecordNumber, saveRecord, softDeleteRecord, updateWorkflow } from './db/repos/records'
@@ -120,10 +128,29 @@ app.whenReady().then(() => {
   ipcMain.handle('auth:setup', (_event, input: unknown) => toIpcResult(async () => {
     if (!database || typeof input !== 'object' || input === null) throw new Error('INVALID_INPUT')
     if (database.prepare('SELECT 1 FROM users LIMIT 1').get()) throw new Error('SETUP_ALREADY_COMPLETE')
-    const { username, displayName, password } = setupSchema.parse(input)
+    const { username, displayName, password, securityQ1, securityA1, securityQ2, securityA2 } = setupSchema.parse(input)
     const recoveryKey = createRecoveryKey()
-    const [passwordHash, recoveryHash] = await Promise.all([hashSecret(password), hashSecret(recoveryKey)])
-    const result = database.prepare('INSERT INTO users (username, display_name, password_hash, recovery_hash) VALUES (?, ?, ?, ?)').run(username.trim(), displayName.trim(), passwordHash, recoveryHash)
+    const hasQuestions = Boolean(securityQ1 && securityA1 && securityQ2 && securityA2)
+    const [passwordHash, recoveryHash, a1Hash, a2Hash] = await Promise.all([
+      hashSecret(password),
+      hashSecret(recoveryKey),
+      hasQuestions ? hashSecret(normalizeSecurityAnswer(securityA1!)) : Promise.resolve(null),
+      hasQuestions ? hashSecret(normalizeSecurityAnswer(securityA2!)) : Promise.resolve(null),
+    ])
+    const result = database
+      .prepare(
+        'INSERT INTO users (username, display_name, password_hash, recovery_hash, security_q1, security_a1_hash, security_q2, security_a2_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(
+        username.trim(),
+        displayName.trim(),
+        passwordHash,
+        recoveryHash,
+        hasQuestions ? securityQ1!.trim() : null,
+        a1Hash,
+        hasQuestions ? securityQ2!.trim() : null,
+        a2Hash,
+      )
     const sessionUser = { id: Number(result.lastInsertRowid), username: username.trim(), displayName: displayName.trim() }
     login(sessionUser)
     return { recoveryKey, user: sessionUser }
@@ -148,6 +175,80 @@ app.whenReady().then(() => {
     const [passwordHash, recoveryHash] = await Promise.all([hashSecret(newPassword), hashSecret(newRecoveryKey)])
     database.prepare('UPDATE users SET password_hash = ?, recovery_hash = ? WHERE id = ?').run(passwordHash, recoveryHash, user.id)
     return { recoveryKey: newRecoveryKey }
+  }))
+  ipcMain.handle('auth:getSecurityQuestions', (_event, username: unknown) => toIpcResult(() => {
+    if (!database || typeof username !== 'string' || !username.trim()) throw new Error('INVALID_INPUT')
+    const user = database
+      .prepare('SELECT security_q1, security_q2, security_a1_hash, security_a2_hash FROM users WHERE username = ? COLLATE NOCASE')
+      .get(username.trim()) as
+      | { security_q1: string | null; security_q2: string | null; security_a1_hash: string | null; security_a2_hash: string | null }
+      | undefined
+    const hasQuestions = Boolean(user?.security_q1 && user?.security_q2 && user?.security_a1_hash && user?.security_a2_hash)
+    return {
+      hasQuestions,
+      q1: hasQuestions ? user!.security_q1 : null,
+      q2: hasQuestions ? user!.security_q2 : null,
+    }
+  }))
+  ipcMain.handle('auth:setSecurityQuestions', (_event, input: unknown) => toIpcResult(async () => {
+    if (!database) throw new Error('INVALID_INPUT')
+    const session = requireSessionUser()
+    const { q1, a1, q2, a2 } = setSecurityQuestionsSchema.parse(input)
+    const [a1Hash, a2Hash] = await Promise.all([
+      hashSecret(normalizeSecurityAnswer(a1)),
+      hashSecret(normalizeSecurityAnswer(a2)),
+    ])
+    database
+      .prepare(
+        "UPDATE users SET security_q1 = ?, security_a1_hash = ?, security_q2 = ?, security_a2_hash = ?, updated_at = datetime('now') WHERE id = ?",
+      )
+      .run(q1.trim(), a1Hash, q2.trim(), a2Hash, session.id)
+    return { q1: q1.trim(), q2: q2.trim() }
+  }))
+  ipcMain.handle('auth:recoverByQuestions', (_event, input: unknown) => toIpcResult(async () => {
+    if (!database) throw new Error('INVALID_INPUT')
+    const { username, answer1, answer2, newPassword } = recoverByQuestionsSchema.parse(input)
+    assertLoginAllowed(username)
+    const user = database
+      .prepare('SELECT id, security_a1_hash, security_a2_hash FROM users WHERE username = ? COLLATE NOCASE')
+      .get(username.trim()) as { id: number; security_a1_hash: string | null; security_a2_hash: string | null } | undefined
+    if (!user || !user.security_a1_hash || !user.security_a2_hash) {
+      throw new Error('SECURITY_QUESTIONS_NOT_SET')
+    }
+    const [ok1, ok2] = await Promise.all([
+      verifySecret(normalizeSecurityAnswer(answer1), user.security_a1_hash),
+      verifySecret(normalizeSecurityAnswer(answer2), user.security_a2_hash),
+    ])
+    if (!ok1 || !ok2) {
+      recordLoginFailure(username)
+      throw new Error('INVALID_SECURITY_ANSWERS')
+    }
+    const newRecoveryKey = createRecoveryKey()
+    const [passwordHash, recoveryHash] = await Promise.all([hashSecret(newPassword), hashSecret(newRecoveryKey)])
+    database
+      .prepare("UPDATE users SET password_hash = ?, recovery_hash = ?, updated_at = datetime('now') WHERE id = ?")
+      .run(passwordHash, recoveryHash, user.id)
+    clearLoginFailures(username)
+    return { recoveryKey: newRecoveryKey }
+  }))
+  ipcMain.handle('auth:saveRecoveryKey', (_event, input: unknown) => toIpcResult(async () => {
+    const { username, recoveryKey } = saveRecoveryKeySchema.parse(input)
+    const targetDir = path.join(app.getPath('documents'), 'Trackpad')
+    mkdirSync(targetDir, { recursive: true })
+    const filePath = path.join(targetDir, 'Trackpad-Recovery-Key.txt')
+    const content = [
+      'TRACKPAD — ACCOUNT RECOVERY KEY',
+      '================================',
+      `Username:     ${username}`,
+      `Recovery Key: ${recoveryKey}`,
+      `Saved At:     ${new Date().toISOString()}`,
+      '',
+      'Keep this file in a safe place (or copy it to a USB drive).',
+      'You can use this key on the "Forgot password?" screen to reset your password.',
+      '',
+    ].join('\r\n')
+    await writeFile(filePath, content, 'utf8')
+    return { path: filePath }
   }))
   ipcMain.handle('auth:logout', () => toIpcResult(() => { logout(); return null }))
   ipcMain.handle('auth:touch', () => toIpcResult(() => { touchSession(); return getSessionUser() }))

@@ -27,6 +27,8 @@ export function asIpcError(error: unknown): IpcError {
     DOCUMENT_NOT_FOUND: 'The requested document could not be found.',
     INVALID_EXPENSE: 'Please enter a valid expense title, date, amount, type, and payment mode.',
     EXPENSE_NOT_FOUND: 'The requested expense could not be found.',
+    SECURITY_QUESTIONS_NOT_SET: 'No security questions are configured for this account. Use your recovery key instead.',
+    INVALID_SECURITY_ANSWERS: 'The security question answers do not match. Please try again.',
   }
   return { code, message: messages[code] ?? 'Something went wrong. Please try again.' }
 }

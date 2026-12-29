@@ -3,6 +3,7 @@ import { CalendarDays, Check, Edit3, Plus, Printer, RefreshCw, ShieldCheck, Tras
 import Swal from 'sweetalert2'
 import { formatDate } from '../../shared/date'
 import { cloneIpcPayload, cloneRecordItems } from '../../shared/record-payload'
+import { SECURITY_QUESTIONS } from '../../shared/security-questions'
 import AppSidebar, { type Page } from '../components/AppSidebar.vue'
 import BillingView from '../components/BillingView.vue'
 import ExpensesView from '../components/ExpensesView.vue'
@@ -45,6 +46,26 @@ const credentials = reactive({
   password: '',
   recoveryKey: '',
   newPassword: '',
+  securityQ1: SECURITY_QUESTIONS[0] as string,
+  securityA1: '',
+  securityQ2: SECURITY_QUESTIONS[1] as string,
+  securityA2: '',
+})
+
+const recoverMode = ref<'questions' | 'key'>('questions')
+const loadedQuestions = reactive<{ checked: boolean; hasQuestions: boolean; q1: string; q2: string }>({
+  checked: false,
+  hasQuestions: false,
+  q1: '',
+  q2: '',
+})
+
+const securityModal = ref(false)
+const securityForm = reactive({
+  q1: SECURITY_QUESTIONS[0] as string,
+  a1: '',
+  q2: SECURITY_QUESTIONS[1] as string,
+  a2: '',
 })
 
 const password = computed({
@@ -152,6 +173,89 @@ function changeAuth(next: 'setup' | 'login' | 'recover') {
   auth.value = next
   confirmPassword.value = ''
   showPassword.value = false
+  if (next === 'recover') {
+    recoverMode.value = 'questions'
+    loadedQuestions.checked = false
+    loadedQuestions.hasQuestions = false
+    loadedQuestions.q1 = ''
+    loadedQuestions.q2 = ''
+    credentials.securityA1 = ''
+    credentials.securityA2 = ''
+  }
+}
+
+async function showRecoveryKeyDialog(title: string, username: string, recoveryKey: string) {
+  const res = await Swal.fire({
+    icon: 'success',
+    title,
+    html: `<p style="margin:0 0 8px">Save this recovery key in a safe place:</p><code style="display:block;padding:10px 12px;background:#F8FAE5;border:1px solid #E5DEC9;border-radius:8px;font-size:15px;font-weight:800;color:#43766C;letter-spacing:0.06em">${recoveryKey}</code>`,
+    showCancelButton: true,
+    confirmButtonText: 'Save Recovery Key (.txt)',
+    cancelButtonText: 'Done',
+    confirmButtonColor: '#43766C',
+  })
+  if (res.isConfirmed) {
+    const saved: any = await window.api!.auth.saveRecoveryKey({ username, recoveryKey })
+    if (!saved.ok) {
+      fail(saved.error?.message)
+      return
+    }
+    await Swal.fire({
+      icon: 'success',
+      title: 'Recovery key saved',
+      text: `Saved to ${saved.data.path}`,
+      confirmButtonColor: '#43766C',
+    })
+  }
+}
+
+async function loadRecoveryQuestions() {
+  const uname = credentials.username.trim()
+  if (!uname) return
+  const r: any = await window.api!.auth.getSecurityQuestions(uname)
+  if (!r.ok) return fail(r.error?.message)
+  loadedQuestions.checked = true
+  loadedQuestions.hasQuestions = Boolean(r.data.hasQuestions)
+  loadedQuestions.q1 = r.data.q1 || ''
+  loadedQuestions.q2 = r.data.q2 || ''
+}
+
+async function openSecurityModal() {
+  if (!user.value) return
+  const r: any = await window.api!.auth.getSecurityQuestions(user.value.username)
+  if (r.ok && r.data?.hasQuestions) {
+    securityForm.q1 = r.data.q1 || SECURITY_QUESTIONS[0]
+    securityForm.q2 = r.data.q2 || SECURITY_QUESTIONS[1]
+  } else {
+    securityForm.q1 = SECURITY_QUESTIONS[0]
+    securityForm.q2 = SECURITY_QUESTIONS[1]
+  }
+  securityForm.a1 = ''
+  securityForm.a2 = ''
+  securityModal.value = true
+}
+
+async function saveSecurityQuestions() {
+  if (!securityForm.a1.trim() || !securityForm.a2.trim()) {
+    return fail('Please answer both security questions.')
+  }
+  if (securityForm.q1 === securityForm.q2) {
+    return fail('Please choose two different security questions.')
+  }
+  busy.value = true
+  try {
+    const r: any = await window.api!.auth.setSecurityQuestions({
+      q1: securityForm.q1,
+      a1: securityForm.a1,
+      q2: securityForm.q2,
+      a2: securityForm.a2,
+    })
+    if (!r.ok) return fail(r.error?.message)
+    securityModal.value = false
+    notify('Security questions saved')
+  } finally {
+    busy.value = false
+  }
 }
 
 const notify = (message: string) => {
@@ -252,16 +356,33 @@ async function signIn() {
         })
         return
       }
+      if (credentials.securityQ1 === credentials.securityQ2) {
+        return fail('Please select two different security questions.')
+      }
       r = await timed(
         'Workspace creation',
         window.api!.auth.setup({
           username: credentials.username,
           displayName: credentials.displayName,
           password: credentials.password,
+          securityQ1: credentials.securityQ1,
+          securityA1: credentials.securityA1,
+          securityQ2: credentials.securityQ2,
+          securityA2: credentials.securityA2,
         }),
       )
     } else if (auth.value === 'login') {
       r = await timed('Sign in', window.api!.auth.login({ username: credentials.username, password: credentials.password }))
+    } else if (recoverMode.value === 'questions') {
+      r = await timed(
+        'Password reset',
+        window.api!.auth.recoverByQuestions({
+          username: credentials.username,
+          answer1: credentials.securityA1,
+          answer2: credentials.securityA2,
+          newPassword: credentials.newPassword,
+        }),
+      )
     } else {
       r = await timed(
         'Password reset',
@@ -274,23 +395,14 @@ async function signIn() {
     }
     if (!r.ok) return fail(r.error.message)
     if (auth.value === 'recover') {
+      const uname = credentials.username.trim()
       changeAuth('login')
-      await Swal.fire({
-        icon: 'success',
-        title: 'Password reset',
-        text: `Save your new recovery key: ${r.data.recoveryKey}`,
-        confirmButtonColor: '#43766C',
-      })
+      await showRecoveryKeyDialog('Password reset', uname, r.data.recoveryKey)
       return
     }
     user.value = auth.value === 'setup' ? r.data.user : r.data
     if (auth.value === 'setup') {
-      await Swal.fire({
-        icon: 'success',
-        title: 'Workspace created',
-        text: `Save this recovery key: ${r.data.recoveryKey}`,
-        confirmButtonColor: '#43766C',
-      })
+      await showRecoveryKeyDialog('Workspace created', credentials.username.trim(), r.data.recoveryKey)
     }
     await load()
     await checkLegacy()
@@ -647,6 +759,7 @@ onMounted(boot)
       @navigate="handleNavigate"
       @logout="logout"
       @new-record="newOrder"
+      @open-security="openSecurityModal"
     />
 
     <section class="content">
@@ -697,6 +810,7 @@ onMounted(boot)
         :total="recordTotal"
         :total-pages="recordTotalPages"
         @update="updateRecords"
+        @new-order="newOrder"
         @view="viewOrder"
         @print="printOrder"
         @edit="edit"
@@ -769,12 +883,50 @@ onMounted(boot)
       </label>
       <label>
         Username
-        <input v-model="credentials.username" placeholder="Enter your username" required />
+        <input
+          v-model="credentials.username"
+          placeholder="Enter your username"
+          required
+          @blur="auth === 'recover' && recoverMode === 'questions' ? loadRecoveryQuestions() : undefined"
+        />
       </label>
-      <label v-if="auth === 'recover'">
+
+      <!-- Recovery Method Switcher -->
+      <div v-if="auth === 'recover'" class="recover-tabs">
+        <button type="button" :class="{ active: recoverMode === 'questions' }" @click="recoverMode = 'questions'">
+          Security Questions
+        </button>
+        <button type="button" :class="{ active: recoverMode === 'key' }" @click="recoverMode = 'key'">
+          Recovery Key
+        </button>
+      </div>
+
+      <!-- Recover via Security Questions -->
+      <template v-if="auth === 'recover' && recoverMode === 'questions'">
+        <button type="button" class="secondary load-q-btn" @click="loadRecoveryQuestions">
+          Load my security questions
+        </button>
+        <p v-if="loadedQuestions.checked && !loadedQuestions.hasQuestions" class="q-missing">
+          No security questions are saved for this username. Switch to <strong>Recovery Key</strong> above.
+        </p>
+        <template v-if="loadedQuestions.hasQuestions">
+          <label>
+            {{ loadedQuestions.q1 }}
+            <input v-model="credentials.securityA1" placeholder="Your answer" required />
+          </label>
+          <label>
+            {{ loadedQuestions.q2 }}
+            <input v-model="credentials.securityA2" placeholder="Your answer" required />
+          </label>
+        </template>
+      </template>
+
+      <!-- Recover via Recovery Key -->
+      <label v-if="auth === 'recover' && recoverMode === 'key'">
         Recovery key
         <input v-model="credentials.recoveryKey" placeholder="Paste your recovery key" required />
       </label>
+
       <label>
         {{ auth === 'recover' ? 'New password' : 'Password' }}
         <span class="password">
@@ -786,6 +938,33 @@ onMounted(boot)
         Confirm password
         <input v-model="confirmPassword" :type="showPassword ? 'text' : 'password'" minlength="6" required />
       </label>
+
+      <!-- Initial Setup Security Questions -->
+      <template v-if="auth === 'setup'">
+        <div class="setup-sq-box">
+          <small>PASSWORD RECOVERY QUESTIONS</small>
+          <label>
+            Question 1
+            <select v-model="credentials.securityQ1">
+              <option v-for="q in SECURITY_QUESTIONS" :key="q" :value="q">{{ q }}</option>
+            </select>
+          </label>
+          <label>
+            Answer 1
+            <input v-model="credentials.securityA1" placeholder="Answer to question 1" required />
+          </label>
+          <label>
+            Question 2
+            <select v-model="credentials.securityQ2">
+              <option v-for="q in SECURITY_QUESTIONS" :key="q" :value="q">{{ q }}</option>
+            </select>
+          </label>
+          <label>
+            Answer 2
+            <input v-model="credentials.securityA2" placeholder="Answer to question 2" required />
+          </label>
+        </div>
+      </template>
       <button class="primary auth-submit" :disabled="busy">
         {{
           busy
@@ -801,6 +980,45 @@ onMounted(boot)
       <button v-if="auth === 'login'" type="button" class="link" @click="changeAuth('recover')">Forgot password?</button>
     </form>
   </main>
+
+  <!-- Account Security Questions Modal -->
+  <div v-if="securityModal" class="shade" @mousedown.self="securityModal = false">
+    <section class="dialog">
+      <p>ACCOUNT RECOVERY</p>
+      <h2>Security Questions</h2>
+      <span>
+        Set two personal questions so you can reset your password offline on the "Forgot password?" screen without needing a recovery key.
+      </span>
+      <div class="sq-modal-fields">
+        <label>
+          Question 1
+          <select v-model="securityForm.q1">
+            <option v-for="q in SECURITY_QUESTIONS" :key="q" :value="q">{{ q }}</option>
+          </select>
+        </label>
+        <label>
+          Answer 1
+          <input v-model="securityForm.a1" placeholder="Enter answer (not case-sensitive)" />
+        </label>
+        <label>
+          Question 2
+          <select v-model="securityForm.q2">
+            <option v-for="q in SECURITY_QUESTIONS" :key="q" :value="q">{{ q }}</option>
+          </select>
+        </label>
+        <label>
+          Answer 2
+          <input v-model="securityForm.a2" placeholder="Enter answer (not case-sensitive)" />
+        </label>
+      </div>
+      <footer>
+        <button type="button" class="secondary" @click="securityModal = false">Cancel</button>
+        <button type="button" class="primary" :disabled="busy" @click="saveSecurityQuestions">
+          {{ busy ? 'Saving…' : 'Save Security Questions' }}
+        </button>
+      </footer>
+    </section>
+  </div>
 
   <!-- Legacy Prompt -->
   <div v-if="legacyPrompt" class="shade">
@@ -1368,6 +1586,91 @@ onMounted(boot)
   font-size: 26px;
   font-weight: 800;
   color: var(--text);
+}
+
+.recover-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  background: #F8FAE5;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.recover-tabs button {
+  border: 0;
+  background: transparent;
+  color: #5c534c;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.recover-tabs button.active {
+  background: #43766C;
+  color: #F8FAE5;
+}
+
+.load-q-btn {
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 12.5px;
+}
+
+.q-missing {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: #F6ECEA;
+  color: #76453B;
+  font-size: 12.5px;
+}
+
+.setup-sq-box {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 11px;
+  background: #F8FAE5;
+  border: 1px solid var(--border);
+}
+
+.setup-sq-box small {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #43766C;
+}
+
+.setup-sq-box select,
+.sq-modal-fields select,
+.sq-modal-fields input {
+  width: 100%;
+  border: 1px solid #dcd3bd;
+  border-radius: 9px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 13px;
+  background: #ffffff;
+  color: #26211D;
+  margin-top: 4px;
+}
+
+.sq-modal-fields {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.sq-modal-fields label {
+  display: grid;
+  font-size: 12px;
+  font-weight: 700;
+  color: #5c534c;
 }
 
 .auth label,

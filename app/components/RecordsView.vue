@@ -9,6 +9,7 @@ import {
   Edit3,
   Eye,
   Filter,
+  Plus,
   Printer,
   RotateCcw,
   Search,
@@ -16,6 +17,7 @@ import {
   Trash2,
 } from 'lucide-vue-next'
 import { formatDate } from '../../shared/date'
+import DateRangePicker from './DateRangePicker.vue'
 
 const props = defineProps<{
   rows: Record<string, any>[]
@@ -33,21 +35,29 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   update: [value: Record<string, any>]
+  'new-order': []
   view: [row: Record<string, any>]
   print: [row: Record<string, any>]
   edit: [row: Record<string, any>]
   remove: [row: Record<string, any>]
 }>()
 
-const sort = ref('record_date')
+const sort = ref('id')
 const direction = ref<'asc' | 'desc'>('desc')
 
 const visible = computed(() =>
-  [...props.rows].sort(
-    (a, b) =>
-      (direction.value === 'asc' ? 1 : -1) *
-      String(a[sort.value] ?? '').localeCompare(String(b[sort.value] ?? ''), undefined, { numeric: true }),
-  ),
+  [...props.rows].sort((a, b) => {
+    const dir = direction.value === 'asc' ? 1 : -1
+    const key = sort.value
+    let cmp = 0
+    if (key === 'id' || key === 'grand_total_minor') {
+      cmp = (Number(a[key]) || 0) - (Number(b[key]) || 0)
+    } else {
+      cmp = String(a[key] ?? '').localeCompare(String(b[key] ?? ''), undefined, { numeric: true })
+    }
+    if (cmp !== 0) return dir * cmp
+    return (Number(b.id) || 0) - (Number(a.id) || 0)
+  }),
 )
 
 const pages = computed(() =>
@@ -135,9 +145,14 @@ const toggle = (key: string) => {
         <h2>All orders</h2>
         <p>{{ total }} result{{ total === 1 ? '' : 's' }} found · Dates in dd-mm-yyyy</p>
       </div>
-      <button class="btn btn-light icon-label" type="button" @click="reset">
-        <RotateCcw :size="15" /> Reset filters
-      </button>
+      <div class="heading-actions">
+        <button class="btn btn-light icon-label" type="button" @click="reset">
+          <RotateCcw :size="15" /> Reset filters
+        </button>
+        <button class="btn-new-order" type="button" @click="emit('new-order')">
+          <Plus :size="16" /> New Order
+        </button>
+      </div>
     </header>
 
     <div class="filters">
@@ -163,24 +178,15 @@ const toggle = (key: string) => {
           <option value="range">Date Range</option>
         </select>
       </label>
-      <label>
-        <span>From ({{ dateFrom ? date(dateFrom) : 'dd-mm-yyyy' }})</span>
-        <input
-          class="form-control"
-          :value="dateFrom"
-          type="date"
-          @change="update({ dateFrom: ($event.target as HTMLInputElement).value, page: 1 })"
+      <div class="date-range-field">
+        <span>Date Range</span>
+        <DateRangePicker
+          :from="dateFrom"
+          :to="dateTo"
+          placeholder="Select date range…"
+          @change="r => update({ dateFrom: r.from, dateTo: r.to, page: 1 })"
         />
-      </label>
-      <label>
-        <span>To ({{ dateTo ? date(dateTo) : 'dd-mm-yyyy' }})</span>
-        <input
-          class="form-control"
-          :value="dateTo"
-          type="date"
-          @change="update({ dateTo: ($event.target as HTMLInputElement).value, page: 1 })"
-        />
-      </label>
+      </div>
       <label>
         <span>Status</span>
         <select
@@ -378,14 +384,56 @@ const toggle = (key: string) => {
   border: 1px solid #E5DEC9;
   border-radius: 16px;
   box-shadow: 0 10px 28px rgba(38, 33, 29, 0.05);
-  overflow: hidden;
+  overflow: visible;
 }
 
 .records-heading {
   display: flex;
   justify-content: space-between;
   align-items: start;
+  flex-wrap: wrap;
+  gap: 12px;
   padding: 22px 24px 16px;
+}
+
+.heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.btn-new-order {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: #43766C;
+  color: #F8FAE5;
+  border-radius: 10px;
+  padding: 8px 15px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(67, 118, 108, 0.22);
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.btn-new-order:hover {
+  background: #345d55;
+  transform: translateY(-1px);
+}
+
+.date-range-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.date-range-field > span {
+  font-size: 11px;
+  font-weight: 700;
+  color: #73685D;
 }
 
 .eyebrow {

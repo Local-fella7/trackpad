@@ -285,18 +285,18 @@ describe('Documents repository & safe auto-numbering', () => {
     )
     addPayment(db, { recordId: decOrder, amountMinor: 500000, paymentDate: '2026-11-16', method: 'NMB' })
 
-    // Order-Date attribution: both orders were created in November (record_date 2026-11-10 & 2026-11-15),
-    // so both payments (150k + 500k = 650k) and both unpaid balances (250k + 500k = 750k) belong to November.
+    // Event-Date attribution: novOrder has event_date in November (paid 150k, bal 250k);
+    // decOrder was booked in November (record_date 2026-11-15) with event_date in December (paid 500k in Nov, bal 500k) -> counts for December!
     const novData = getDashboardData(db, '2026-11-23', 30, '2026-11')
     expect((novData.monthSummary[0] as any).total).toBe(400000)
-    expect(novData.paidTotal).toBe(650000)
-    expect(novData.outstandingTotal).toBe(750000)
+    expect(novData.paidTotal).toBe(150000)
+    expect(novData.outstandingTotal).toBe(250000)
     expect(novData.monthOrderCount).toBe(1)
 
     const decData = getDashboardData(db, '2026-11-23', 30, '2026-12')
     expect((decData.monthSummary[0] as any).total).toBe(1000000)
-    expect(decData.paidTotal).toBe(0)
-    expect(decData.outstandingTotal).toBe(0)
+    expect(decData.paidTotal).toBe(500000)
+    expect(decData.outstandingTotal).toBe(500000)
     expect(decData.monthOrderCount).toBe(1)
     expect(decData.previousMonthTotal).toBe(400000)
 

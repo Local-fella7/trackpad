@@ -258,7 +258,7 @@ const activityBars = computed(() => {
           <i class="kpi-icon teal"><CheckCircle2 :size="18" /></i>
         </div>
         <strong>{{ money(dashboard?.paidTotal || 0) }}</strong>
-        <small>Collections for {{ calendarMonthLabel }} orders</small>
+        <small>Collections for {{ calendarMonthLabel }} events</small>
       </article>
 
       <article class="kpi-card highlight-rust" @click="emit('filter', 'unpaid')">

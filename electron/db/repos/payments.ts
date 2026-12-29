@@ -11,7 +11,7 @@ export interface PaymentInput {
 }
 
 export function listPayments(db: Database.Database, recordId: number) {
-  return db.prepare('SELECT * FROM payments WHERE record_id = ? ORDER BY payment_date DESC, id DESC').all(recordId)
+  return db.prepare('SELECT * FROM payments WHERE record_id = ? ORDER BY id DESC').all(recordId)
 }
 
 export function addPayment(db: Database.Database, input: PaymentInput) {
@@ -111,7 +111,7 @@ export function listBilling(db: Database.Database) {
       LEFT JOIN payments p ON p.record_id = r.id
       WHERE r.deleted_at IS NULL AND r.grand_total_minor > 0
       GROUP BY r.id
-      ORDER BY r.record_date DESC, r.id DESC`,
+      ORDER BY r.id DESC`,
     )
     .all()
 }

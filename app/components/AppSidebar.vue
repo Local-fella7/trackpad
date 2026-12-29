@@ -12,6 +12,7 @@ import {
   Plus,
   PanelLeftClose,
   PanelLeftOpen,
+  ShieldCheck,
 } from 'lucide-vue-next'
 
 export type Page = 'dashboard' | 'orders' | 'proformas' | 'order-forms' | 'deliveries' | 'billing' | 'expenses' | 'reports'
@@ -27,6 +28,7 @@ const emit = defineEmits<{
   navigate: [page: Page]
   logout: []
   'new-record': []
+  'open-security': []
 }>()
 
 const STORAGE_KEY = 'trackpad.sidebar.collapsed'
@@ -125,6 +127,15 @@ function toggleCollapse() {
           <small>@{{ user?.username }}</small>
         </div>
       </div>
+      <button
+        class="logout-btn"
+        type="button"
+        title="Security questions & account recovery"
+        aria-label="Security questions & account recovery"
+        @click="emit('open-security')"
+      >
+        <ShieldCheck :size="16" />
+      </button>
       <button class="logout-btn" type="button" title="Sign out" aria-label="Sign out" @click="emit('logout')">
         <LogOut :size="16" />
       </button>
