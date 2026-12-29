@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { LayoutDashboard, FileText, FileSpreadsheet, ClipboardList, Truck, WalletCards, BarChart3, LogOut, Plus } from 'lucide-vue-next'
+import { LayoutDashboard, FileText, FileSpreadsheet, ClipboardList, Truck, WalletCards, Receipt, BarChart3, LogOut, Plus } from 'lucide-vue-next'
 
-export type Page = 'dashboard' | 'orders' | 'proformas' | 'order-forms' | 'deliveries' | 'billing' | 'reports'
+export type Page = 'dashboard' | 'orders' | 'proformas' | 'order-forms' | 'deliveries' | 'billing' | 'expenses' | 'reports'
 
 defineProps<{
   page: Page
@@ -62,6 +62,10 @@ const emit = defineEmits<{
         <WalletCards :size="18" />
         <span>Billing</span>
         <em v-if="unpaidCount" class="nav-badge rust" :title="`${unpaidCount} unpaid orders`">{{ unpaidCount }}</em>
+      </button>
+      <button type="button" :class="{ active: page === 'expenses' }" @click="emit('navigate', 'expenses')">
+        <Receipt :size="18" />
+        <span>Expenses</span>
       </button>
       <button type="button" :class="{ active: page === 'reports' }" @click="emit('navigate', 'reports')">
         <BarChart3 :size="18" />

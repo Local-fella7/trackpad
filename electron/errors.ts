@@ -25,6 +25,8 @@ export function asIpcError(error: unknown): IpcError {
     ORDER_NOT_FOUND: 'The selected order could not be found.',
     ORDER_HAS_NO_ITEMS: 'This order has no line items. Add items to the order first.',
     DOCUMENT_NOT_FOUND: 'The requested document could not be found.',
+    INVALID_EXPENSE: 'Please enter a valid expense title, date, amount, type, and payment mode.',
+    EXPENSE_NOT_FOUND: 'The requested expense could not be found.',
   }
   return { code, message: messages[code] ?? 'Something went wrong. Please try again.' }
 }

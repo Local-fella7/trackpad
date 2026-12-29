@@ -4,14 +4,18 @@ import {
   ArrowUpRight,
   BarChart3,
   CalendarClock,
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
   Layers,
   MapPin,
+  Receipt,
   Sparkles,
+  TrendingDown,
   TrendingUp,
+  Truck,
   Users,
   Wallet,
 } from 'lucide-vue-next'
@@ -21,6 +25,7 @@ import StatusProgress from './StatusProgress.vue'
 const props = defineProps<{
   dashboard: any
   selectedMonth?: string
+  deliveryDay?: string
   money: (v: number) => string
   date: (v?: string) => string
 }>()
@@ -29,6 +34,8 @@ const emit = defineEmits<{
   filter: [value: string]
   refresh: []
   'month-change': [month: string]
+  'delivery-day-change': [day: string]
+  'mark-delivered': [payload: { id: number; enabled: boolean }]
 }>()
 
 const max = (rows: any[], key: string) => Math.max(...(rows || []).map(row => Number(row[key]) || 0), 1)
@@ -74,6 +81,21 @@ function shiftMonth(delta: number) {
 function goToday() {
   calendarCursor.value = new Date(new Date().getFullYear(), new Date().getMonth(), 1)
   emitCurrentMonth()
+}
+
+const activeDeliveryDay = computed(() => props.deliveryDay || props.dashboard?.dailyDeliveries?.date || todayIso())
+
+function shiftDeliveryDay(delta: number) {
+  const [y, m, d] = activeDeliveryDay.value.split('-').map(Number)
+  const next = new Date(y!, (m || 1) - 1, (d || 1) + delta)
+  const iso = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(next.getDate()).padStart(2, '0')}`
+  emit('delivery-day-change', iso)
+}
+
+function setDeliveryDay(value: string) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    emit('delivery-day-change', value)
+  }
 }
 
 const weekDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -203,11 +225,11 @@ const activityBars = computed(() => {
 
       <article class="kpi-card">
         <div class="kpi-top">
-          <span>PAID TOTAL · {{ shortMonthLabel.toUpperCase() }}</span>
+          <span>TOTAL COLLECTED · {{ shortMonthLabel.toUpperCase() }}</span>
           <i class="kpi-icon teal"><CheckCircle2 :size="18" /></i>
         </div>
         <strong>{{ money(dashboard?.paidTotal || 0) }}</strong>
-        <small>Payments collected for {{ calendarMonthLabel }}</small>
+        <small>Cash payments received in {{ calendarMonthLabel }}</small>
       </article>
 
       <article class="kpi-card highlight-rust" @click="emit('filter', 'unpaid')">
@@ -220,6 +242,29 @@ const activityBars = computed(() => {
           {{ dashboard?.monthUnpaidCount ?? dashboard?.unpaidCount ?? 0 }}
           order{{ (dashboard?.monthUnpaidCount ?? dashboard?.unpaidCount ?? 0) === 1 ? '' : 's' }} awaiting payment in {{ shortMonthLabel }}
         </small>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-top">
+          <span>EXPENSES · {{ shortMonthLabel.toUpperCase() }}</span>
+          <i class="kpi-icon rust"><Receipt :size="18" /></i>
+        </div>
+        <strong class="rust-text">{{ money(dashboard?.monthlyExpenses || 0) }}</strong>
+        <small>Recorded operational expenses for {{ calendarMonthLabel }}</small>
+      </article>
+
+      <article class="kpi-card" :class="(dashboard?.netProfit || 0) >= 0 ? 'highlight-teal-soft' : 'highlight-rust-soft'">
+        <div class="kpi-top">
+          <span>NET PROFIT · {{ shortMonthLabel.toUpperCase() }}</span>
+          <i class="kpi-icon" :class="(dashboard?.netProfit || 0) >= 0 ? 'teal' : 'rust'">
+            <TrendingUp v-if="(dashboard?.netProfit || 0) >= 0" :size="18" />
+            <TrendingDown v-else :size="18" />
+          </i>
+        </div>
+        <strong :class="(dashboard?.netProfit || 0) >= 0 ? 'teal-text' : 'rust-text'">
+          {{ money(dashboard?.netProfit || 0) }}
+        </strong>
+        <small>Collected minus expenses in {{ shortMonthLabel }}</small>
       </article>
 
       <article class="kpi-card">
@@ -377,6 +422,81 @@ const activityBars = computed(() => {
             </div>
           </div>
           <p v-else class="empty-compact">Order activity bars will appear as orders are recorded.</p>
+        </div>
+      </article>
+
+      <!-- Daily Deliveries Card -->
+      <article class="card full">
+        <div class="calendar-header">
+          <div>
+            <span class="eyebrow">Daily Dispatch &amp; Handover</span>
+            <h2>
+              Deliveries for {{ formatDate(activeDeliveryDay) }}
+              <em class="count-pill tan">{{ dashboard?.dailyDeliveries?.pendingCount || 0 }} to deliver</em>
+              <em class="count-pill">{{ dashboard?.dailyDeliveries?.deliveredCount || 0 }} delivered</em>
+            </h2>
+          </div>
+          <div class="delivery-controls">
+            <div class="month-nav">
+              <button type="button" title="Previous day" @click="shiftDeliveryDay(-1)"><ChevronLeft :size="15" /></button>
+              <button type="button" class="today-btn" @click="setDeliveryDay(todayIso())">Today</button>
+              <button type="button" title="Next day" @click="shiftDeliveryDay(1)"><ChevronRight :size="15" /></button>
+            </div>
+            <input
+              class="delivery-date-input"
+              type="date"
+              :value="activeDeliveryDay"
+              @change="setDeliveryDay(($event.target as HTMLInputElement).value)"
+            />
+          </div>
+        </div>
+
+        <div class="delivery-columns">
+          <div class="delivery-col">
+            <div class="delivery-col-head pending">
+              <Truck :size="15" />
+              <strong>Needs Delivery ({{ dashboard?.dailyDeliveries?.pendingCount || 0 }})</strong>
+            </div>
+            <div v-if="dashboard?.dailyDeliveries?.pending?.length" class="delivery-list">
+              <div v-for="order in dashboard.dailyDeliveries.pending" :key="order.id" class="delivery-item">
+                <div class="delivery-item-info">
+                  <strong>{{ order.client_name }}</strong>
+                  <small>
+                    {{ order.record_number || `#${order.id}` }} · {{ order.location || 'Location not set' }}
+                  </small>
+                </div>
+                <button
+                  type="button"
+                  class="deliver-btn"
+                  @click="emit('mark-delivered', { id: order.id, enabled: true })"
+                >
+                  <Check :size="14" />
+                  <span>Mark Delivered</span>
+                </button>
+              </div>
+            </div>
+            <p v-else class="empty-compact">No pending deliveries for {{ formatDate(activeDeliveryDay) }}.</p>
+          </div>
+
+          <div class="delivery-col">
+            <div class="delivery-col-head done">
+              <CheckCircle2 :size="15" />
+              <strong>Already Delivered ({{ dashboard?.dailyDeliveries?.deliveredCount || 0 }})</strong>
+            </div>
+            <div v-if="dashboard?.dailyDeliveries?.delivered?.length" class="delivery-list">
+              <div v-for="order in dashboard.dailyDeliveries.delivered" :key="order.id" class="delivery-item delivered">
+                <div class="delivery-item-info">
+                  <strong>{{ order.client_name }}</strong>
+                  <small>
+                    {{ order.record_number || `#${order.id}` }} · {{ order.location || 'Location not set' }}
+                    <span v-if="order.delivery_form_no"> · DN #{{ order.delivery_form_no }}</span>
+                  </small>
+                </div>
+                <span class="delivered-badge">Delivered</span>
+              </div>
+            </div>
+            <p v-else class="empty-compact">No orders marked delivered yet for {{ formatDate(activeDeliveryDay) }}.</p>
+          </div>
         </div>
       </article>
 
@@ -663,6 +783,144 @@ const activityBars = computed(() => {
 
 .rust-text {
   color: #76453B;
+}
+
+.teal-text {
+  color: #43766C;
+}
+
+.kpi-card.highlight-teal-soft {
+  border-top: 3px solid #43766C;
+}
+
+.kpi-card.highlight-rust-soft {
+  border-top: 3px solid #76453B;
+}
+
+.delivery-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.delivery-date-input {
+  border: 1px solid #dcd3bd;
+  border-radius: 9px;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 12.5px;
+  background: #ffffff;
+  color: #26211d;
+}
+
+.delivery-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.delivery-col {
+  border: 1px solid #e5dec9;
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: #fcfcf6;
+}
+
+.delivery-col-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  margin-bottom: 10px;
+}
+
+.delivery-col-head.pending {
+  color: #76453B;
+}
+
+.delivery-col-head.done {
+  color: #43766C;
+}
+
+.delivery-list {
+  display: grid;
+  gap: 8px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.delivery-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  background: #ffffff;
+  border: 1px solid #e5dec9;
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.delivery-item.delivered {
+  border-left: 3px solid #43766C;
+}
+
+.delivery-item-info {
+  min-width: 0;
+}
+
+.delivery-item-info strong {
+  display: block;
+  font-size: 13px;
+  color: #26211d;
+}
+
+.delivery-item-info small {
+  display: block;
+  font-size: 11.5px;
+  color: #7c7168;
+}
+
+.deliver-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: #43766C;
+  color: #F8FAE5;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.deliver-btn:hover {
+  background: #366158;
+}
+
+.delivered-badge {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 4px 9px;
+  border-radius: 99px;
+  background: rgba(67, 118, 108, 0.14);
+  color: #43766C;
+  white-space: nowrap;
+}
+
+.count-pill.tan {
+  background: rgba(177, 148, 112, 0.22);
+  color: #76453B;
+}
+
+@media (max-width: 900px) {
+  .delivery-columns {
+    grid-template-columns: 1fr;
+  }
 }
 
 .kpi-card small {

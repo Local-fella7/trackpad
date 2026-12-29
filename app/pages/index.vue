@@ -5,6 +5,7 @@ import { formatDate } from '../../shared/date'
 import { cloneIpcPayload, cloneRecordItems } from '../../shared/record-payload'
 import AppSidebar, { type Page } from '../components/AppSidebar.vue'
 import BillingView from '../components/BillingView.vue'
+import ExpensesView from '../components/ExpensesView.vue'
 import OrderDeliveryFormsView from '../components/OrderDeliveryFormsView.vue'
 import ProformaInvoicesView from '../components/ProformaInvoicesView.vue'
 
@@ -27,6 +28,7 @@ const rows = ref<Row[]>([])
 const statuses = ref<any[]>([])
 const dashboard = ref<any>(null)
 const dashboardMonth = ref(new Date().toISOString().slice(0, 7))
+const dashboardDeliveryDay = ref(new Date().toISOString().slice(0, 10))
 
 const modal = ref(false)
 const viewModal = ref(false)
@@ -124,6 +126,13 @@ const pageMeta = computed(() => {
       subtitle: 'Record client payments and monitor outstanding balances.',
     }
   }
+  if (page.value === 'expenses') {
+    return {
+      eyebrow: 'EXPENSE TRACKING',
+      title: 'Monthly Expenses',
+      subtitle: 'Record monthly operating expenses and monitor Net Profit.',
+    }
+  }
   return {
     eyebrow: 'REPORTING CENTRE',
     title: 'Reports & Exports',
@@ -200,7 +209,7 @@ async function load() {
         recordTotalPages.value = r.data.totalPages
         recordPage.value = r.data.page
       }),
-    window.api!.dashboard.data({ month: dashboardMonth.value }).then((r: any) => {
+    window.api!.dashboard.data({ month: dashboardMonth.value, deliveryDay: dashboardDeliveryDay.value }).then((r: any) => {
       if (!r.ok) throw new Error(r.error.message)
       dashboard.value = r.data
     }),
@@ -468,6 +477,7 @@ const reportType = ref<
   | 'general'
   | 'daily'
   | 'monthly'
+  | 'expenses'
   | 'upcoming-events'
   | 'unpaid-invoices'
   | 'delivery-due'
@@ -490,7 +500,7 @@ async function previewReport() {
     const params =
       reportType.value === 'daily'
         ? { day: reportDay.value }
-        : reportType.value === 'monthly'
+        : reportType.value === 'monthly' || reportType.value === 'expenses'
           ? { month: reportMonth.value }
           : { days: reportDays.value }
     const r: any = await window.api!.reports!.data(reportType.value, params)
@@ -572,8 +582,21 @@ async function openReportFolder() {
 
 async function handleDashboardMonthChange(month: string) {
   dashboardMonth.value = month
-  const r: any = await window.api!.dashboard.data({ month })
+  const r: any = await window.api!.dashboard.data({ month, deliveryDay: dashboardDeliveryDay.value })
   if (r.ok) dashboard.value = r.data
+}
+
+async function handleDeliveryDayChange(day: string) {
+  dashboardDeliveryDay.value = day
+  const r: any = await window.api!.dashboard.data({ month: dashboardMonth.value, deliveryDay: day })
+  if (r.ok) dashboard.value = r.data
+}
+
+async function handleMarkDelivered(payload: { id: number; enabled: boolean }) {
+  const r: any = await window.api!.records.workflow({ id: payload.id, stage: 'delivered', enabled: payload.enabled })
+  if (!r.ok) return fail(r.error?.message)
+  await load()
+  notify('Order marked as delivered')
 }
 
 function handleNavigate(target: Page) {
@@ -647,11 +670,14 @@ onMounted(boot)
         v-if="page === 'dashboard'"
         :dashboard="dashboard"
         :selected-month="dashboardMonth"
+        :delivery-day="dashboardDeliveryDay"
         :money="money"
         :date="date"
         @filter="openFiltered"
         @refresh="load"
         @month-change="handleDashboardMonthChange"
+        @delivery-day-change="handleDeliveryDayChange"
+        @mark-delivered="handleMarkDelivered"
       />
       <RecordsView
         v-else-if="page === 'orders'"
@@ -676,6 +702,7 @@ onMounted(boot)
       <OrderDeliveryFormsView v-else-if="page === 'order-forms'" key="order-forms" kind="order_form" @refresh="load" />
       <OrderDeliveryFormsView v-else-if="page === 'deliveries'" key="deliveries" kind="delivery_note" @refresh="load" />
       <BillingView v-else-if="page === 'billing'" @refresh="load" />
+      <ExpensesView v-else-if="page === 'expenses'" @refresh="load" />
       <ReportsView
         v-else
         :report="report"

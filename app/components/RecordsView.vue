@@ -63,7 +63,8 @@ const update = (value: Record<string, any>) => emit('update', value)
 
 const preset = (kind: 'today' | 'week' | 'month') => {
   const today = new Date()
-  const iso = (value: Date) => value.toISOString().slice(0, 10)
+  const iso = (value: Date) =>
+    `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`
   const from = new Date(today)
   let to = new Date(today)
   if (kind === 'week') {
@@ -76,6 +77,72 @@ const preset = (kind: 'today' | 'week' | 'month') => {
   }
   update({ dateFrom: iso(from), dateTo: iso(to), page: 1 })
 }
+
+const selectedMonth = computed(() => {
+  if (!props.dateFrom || !props.dateTo) return ''
+  const [fy, fm, fd] = props.dateFrom.split('-').map(Number)
+  if (!fy || !fm || fd !== 1) return ''
+  const lastDay = new Date(fy, fm, 0).getDate()
+  const expectedEnd = `${fy}-${String(fm).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`
+  return props.dateTo === expectedEnd ? `${fy}-${String(fm).padStart(2, '0')}` : ''
+})
+
+const selectedDay = computed(() =>
+  props.dateFrom && props.dateTo && props.dateFrom === props.dateTo ? props.dateFrom : '',
+)
+
+function applyParticularMonth(ym: string) {
+  if (!/^\d{4}-\d{2}$/.test(ym)) {
+    update({ dateFrom: '', dateTo: '', page: 1 })
+    return
+  }
+  const [y, m] = ym.split('-').map(Number)
+  const lastDay = new Date(y!, m!, 0).getDate()
+  update({
+    dateFrom: `${ym}-01`,
+    dateTo: `${ym}-${String(lastDay).padStart(2, '0')}`,
+    page: 1,
+  })
+}
+
+function applyParticularDay(day: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+    update({ dateFrom: '', dateTo: '', page: 1 })
+    return
+  }
+  update({ dateFrom: day, dateTo: day, page: 1 })
+}
+
+const activePreset = computed(() => {
+  if (!props.dateFrom && !props.dateTo) return 'all'
+  const now = new Date()
+  const iso = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  const todayStr = iso(now)
+  if (props.dateFrom === todayStr && props.dateTo === todayStr) return 'today'
+  const weekStart = new Date(now)
+  weekStart.setDate(now.getDate() - now.getDay())
+  const weekEnd = new Date(weekStart)
+  weekEnd.setDate(weekStart.getDate() + 6)
+  if (props.dateFrom === iso(weekStart) && props.dateTo === iso(weekEnd)) return 'week'
+  if (selectedMonth.value) return 'month'
+  if (selectedDay.value) return 'day'
+  return 'range'
+})
+
+const periodLabel = computed(() => {
+  if (activePreset.value === 'today') return `Today (${date(props.dateFrom)})`
+  if (activePreset.value === 'week') return `This Week (${date(props.dateFrom)} – ${date(props.dateTo)})`
+  if (activePreset.value === 'month' && selectedMonth.value) {
+    const [y, m] = selectedMonth.value.split('-').map(Number)
+    return new Date(y!, (m || 1) - 1, 1).toLocaleDateString('en-TZ', { month: 'long', year: 'numeric' })
+  }
+  if (activePreset.value === 'day' && selectedDay.value) return date(selectedDay.value)
+  if (props.dateFrom && props.dateTo) return `${date(props.dateFrom)} – ${date(props.dateTo)}`
+  if (props.dateFrom) return `From ${date(props.dateFrom)}`
+  if (props.dateTo) return `Up to ${date(props.dateTo)}`
+  return 'All Time'
+})
 
 const reset = () => update({ search: '', dateFrom: '', dateTo: '', status: '', filter: '', page: 1 })
 const toggle = (key: string) => {
@@ -149,12 +216,37 @@ const toggle = (key: string) => {
       </label>
     </div>
 
+    <div class="period-summary-bar">
+      <div class="period-count-badge">
+        <strong>{{ total }}</strong>
+        <span>order{{ total === 1 ? '' : 's' }} prepared / recorded for <b>{{ periodLabel }}</b></span>
+      </div>
+      <div class="period-quick-pickers">
+        <label class="mini-picker">
+          <span>Particular Day</span>
+          <input
+            type="date"
+            :value="selectedDay"
+            @change="applyParticularDay(($event.target as HTMLInputElement).value)"
+          />
+        </label>
+        <label class="mini-picker">
+          <span>Particular Month</span>
+          <input
+            type="month"
+            :value="selectedMonth"
+            @change="applyParticularMonth(($event.target as HTMLInputElement).value)"
+          />
+        </label>
+      </div>
+    </div>
+
     <div class="filter-footer">
       <div class="presets">
         <CalendarDays :size="15" />
-        <button type="button" @click="preset('today')">Today</button>
-        <button type="button" @click="preset('week')">This week</button>
-        <button type="button" @click="preset('month')">This month</button>
+        <button type="button" :class="{ active: activePreset === 'today' }" @click="preset('today')">Today</button>
+        <button type="button" :class="{ active: activePreset === 'week' }" @click="preset('week')">This week</button>
+        <button type="button" :class="{ active: activePreset === 'month' }" @click="preset('month')">This month</button>
       </div>
       <span>
         <Filter :size="14" /> {{ [search, dateFrom, dateTo, status, filter].filter(Boolean).length }} active filters
@@ -351,6 +443,71 @@ const toggle = (key: string) => {
   margin: 0;
   color: #73685D;
   font-size: 13px;
+}
+
+.period-summary-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 24px;
+  background: #F8FAE5;
+  border-top: 1px solid #E5DEC9;
+  border-bottom: 1px solid #E5DEC9;
+}
+
+.period-count-badge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: #26211D;
+}
+
+.period-count-badge strong {
+  display: inline-grid;
+  place-items: center;
+  min-width: 32px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 99px;
+  background: #43766C;
+  color: #F8FAE5;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.period-quick-pickers {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.mini-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #5c534c;
+}
+
+.mini-picker input {
+  border: 1px solid #dcd3bd;
+  border-radius: 8px;
+  padding: 5px 8px;
+  font: inherit;
+  font-size: 12px;
+  background: #ffffff;
+  color: #26211D;
+}
+
+.presets button.active {
+  background: #43766C;
+  color: #F8FAE5;
+  border-color: #43766C;
 }
 
 .icon-label,

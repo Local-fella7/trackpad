@@ -1,10 +1,19 @@
 import type Database from 'better-sqlite3'
+import { getMonthlyExpenseTotal } from './db/repos/expenses'
 import { syncCompletedOrders } from './db/repos/records'
 
-export function getDashboardData(db: Database.Database, today: string, activityDays = 30, requestedMonth?: string) {
+export function getDashboardData(
+  db: Database.Database,
+  today: string,
+  activityDays = 30,
+  requestedMonth?: string,
+  requestedDeliveryDay?: string,
+) {
   syncCompletedOrders(db)
   const selectedMonth =
     requestedMonth && /^\d{4}-\d{2}$/.test(requestedMonth) ? requestedMonth : today.slice(0, 7)
+  const deliveryDay =
+    requestedDeliveryDay && /^\d{4}-\d{2}-\d{2}$/.test(requestedDeliveryDay) ? requestedDeliveryDay : today
   const monthPattern = `${selectedMonth}-%`
   const monthStart = `${selectedMonth}-01`
   const effectiveDateExpr = "COALESCE(NULLIF(r.event_date, ''), r.record_date)"
@@ -80,11 +89,40 @@ export function getDashboardData(db: Database.Database, today: string, activityD
           `SELECT COALESCE(SUM(p.amount_minor),0) AS total
            FROM payments p
            JOIN records r ON r.id = p.record_id
-           WHERE r.deleted_at IS NULL AND ${effectiveDateExpr} LIKE ?`,
+           WHERE r.deleted_at IS NULL AND p.payment_date LIKE ?`,
         )
         .get(monthPattern) as { total: number }
     ).total,
   )
+  const monthlyExpenses = getMonthlyExpenseTotal(db, selectedMonth)
+  const netProfit = paidTotal - monthlyExpenses
+  const dailyDeliveryRows = db
+    .prepare(
+      `SELECT r.id, r.record_number, r.client_name, r.contacts, r.location, r.event_date,
+              r.delivery_form_no, r.delivered_at, r.grand_total_minor, r.currency,
+              s.name AS status_name, s.color AS status_color,
+              COALESCE((SELECT SUM(p.amount_minor) FROM payments p WHERE p.record_id = r.id), 0) AS paid_minor,
+              CASE
+                WHEN r.delivered_at IS NOT NULL
+                  OR LOWER(s.name) = 'completed'
+                  OR (r.delivery_form_no IS NOT NULL AND TRIM(r.delivery_form_no) <> '')
+                THEN 1 ELSE 0
+              END AS is_delivered
+       FROM records r
+       JOIN statuses s ON s.id = r.status_id
+       WHERE r.deleted_at IS NULL
+         AND LOWER(s.name) <> 'cancelled'
+         AND r.event_date = ?
+       ORDER BY is_delivered ASC, r.id DESC`,
+    )
+    .all(deliveryDay) as Array<Record<string, any>>
+  const dailyDeliveries = {
+    date: deliveryDay,
+    pending: dailyDeliveryRows.filter(row => !row.is_delivered),
+    delivered: dailyDeliveryRows.filter(row => Boolean(row.is_delivered)),
+    pendingCount: dailyDeliveryRows.filter(row => !row.is_delivered).length,
+    deliveredCount: dailyDeliveryRows.filter(row => Boolean(row.is_delivered)).length,
+  }
   const outstandingTotal = Number(
     (
       db
@@ -180,6 +218,9 @@ export function getDashboardData(db: Database.Database, today: string, activityD
     previousMonthTotal,
     paidTotal,
     outstandingTotal,
+    monthlyExpenses,
+    netProfit,
+    dailyDeliveries,
     valueTrend: previousMonthTotal ? Math.round(((currentTotal - previousMonthTotal) / previousMonthTotal) * 100) : null,
     byStatus,
     upcomingEvents,

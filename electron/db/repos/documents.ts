@@ -264,7 +264,13 @@ export function listDocuments(
       `SELECT d.*,
               r.record_number,
               p.doc_number AS parent_doc_number,
-              p.doc_type AS parent_doc_type
+              p.doc_type AS parent_doc_type,
+              COALESCE((SELECT SUM(pay.amount_minor) FROM payments pay WHERE pay.record_id = d.record_id), 0) AS order_paid_minor,
+              CASE
+                WHEN COALESCE((SELECT SUM(pay.amount_minor) FROM payments pay WHERE pay.record_id = d.record_id), 0) <= 0 THEN 'Pending'
+                WHEN COALESCE((SELECT SUM(pay.amount_minor) FROM payments pay WHERE pay.record_id = d.record_id), 0) < COALESCE(r.grand_total_minor, d.grand_total_minor) THEN 'Partially Paid'
+                ELSE 'Fully Paid'
+              END AS order_payment_status
        FROM documents d
        LEFT JOIN records r ON r.id = d.record_id
        LEFT JOIN documents p ON p.id = d.parent_document_id
@@ -282,7 +288,13 @@ export function getDocument(db: Database.Database, id: number): DocumentRecord |
       `SELECT d.*,
               r.record_number,
               p.doc_number AS parent_doc_number,
-              p.doc_type AS parent_doc_type
+              p.doc_type AS parent_doc_type,
+              COALESCE((SELECT SUM(pay.amount_minor) FROM payments pay WHERE pay.record_id = d.record_id), 0) AS order_paid_minor,
+              CASE
+                WHEN COALESCE((SELECT SUM(pay.amount_minor) FROM payments pay WHERE pay.record_id = d.record_id), 0) <= 0 THEN 'Pending'
+                WHEN COALESCE((SELECT SUM(pay.amount_minor) FROM payments pay WHERE pay.record_id = d.record_id), 0) < COALESCE(r.grand_total_minor, d.grand_total_minor) THEN 'Partially Paid'
+                ELSE 'Fully Paid'
+              END AS order_payment_status
        FROM documents d
        LEFT JOIN records r ON r.id = d.record_id
        LEFT JOIN documents p ON p.id = d.parent_document_id
@@ -383,6 +395,18 @@ export function amendProformaToInvoice(
     const discount = Math.max(0, Math.min(subtotal, Math.round(Number(input.discountMinor ?? source.discount_minor ?? 0))))
     const grandTotal = Math.max(0, subtotal - discount)
 
+    const paidRow = db
+      .prepare('SELECT COALESCE(SUM(amount_minor), 0) AS paid_minor FROM payments WHERE record_id = ?')
+      .get(source.record_id) as { paid_minor: number }
+    const hasPaymentOrDeposit = Number(paidRow?.paid_minor || 0) > 0
+
+    // Rule 01:
+    // - Unpaid Proforma -> can only be amended to another Proforma
+    // - Proforma with deposit/payment -> can only be amended to an Invoice
+    // - Invoice -> can be amended to another Invoice
+    const targetDocType: 'proforma' | 'invoice' =
+      source.doc_type === 'invoice' || hasPaymentOrDeposit ? 'invoice' : 'proforma'
+
     const { num, formatted } = allocateNextNumber(db, 'proforma_invoice')
     const issueDate = input.issueDate?.trim() || todayIso()
     const notes = input.notes !== undefined ? input.notes.trim() || null : source.notes
@@ -393,9 +417,10 @@ export function amendProformaToInvoice(
           doc_type, sequence_group, doc_number, doc_number_int, record_id, parent_document_id,
           issue_date, client_name, client_phone, location, event_date,
           show_prices, subtotal_minor, discount_minor, grand_total_minor, notes, items_json, created_by
-        ) VALUES ('invoice', 'proforma_invoice', ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, 'proforma_invoice', ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
+        targetDocType,
         formatted,
         num,
         source.record_id,
@@ -413,12 +438,20 @@ export function amendProformaToInvoice(
         userId,
       )
 
-    // Sync the linked order's invoice_no, items, and totals while preserving proforma_no
-    db.prepare(
-      `UPDATE records
-       SET invoice_no = ?, subtotal_minor = ?, discount_minor = ?, grand_total_minor = ?, updated_at = datetime('now')
-       WHERE id = ? AND deleted_at IS NULL`,
-    ).run(formatted, subtotal, discount, grandTotal, source.record_id)
+    // Sync the linked order's proforma_no or invoice_no, items, and totals
+    if (targetDocType === 'proforma') {
+      db.prepare(
+        `UPDATE records
+         SET proforma_no = ?, subtotal_minor = ?, discount_minor = ?, grand_total_minor = ?, updated_at = datetime('now')
+         WHERE id = ? AND deleted_at IS NULL`,
+      ).run(formatted, subtotal, discount, grandTotal, source.record_id)
+    } else {
+      db.prepare(
+        `UPDATE records
+         SET invoice_no = ?, subtotal_minor = ?, discount_minor = ?, grand_total_minor = ?, updated_at = datetime('now')
+         WHERE id = ? AND deleted_at IS NULL`,
+      ).run(formatted, subtotal, discount, grandTotal, source.record_id)
+    }
 
     db.prepare('DELETE FROM record_items WHERE record_id = ?').run(source.record_id)
     const insertItem = db.prepare(
@@ -433,13 +466,21 @@ export function amendProformaToInvoice(
     syncCompletedOrders(db)
 
     const docId = Number(result.lastInsertRowid)
-    writeAudit(db, userId, 'document.invoice.amend', 'document', docId, {
-      recordId: source.record_id,
-      parentDocumentId: source.id,
-      parentDocNumber: source.doc_number,
-      docNumber: formatted,
-      grandTotal,
-    })
+    writeAudit(
+      db,
+      userId,
+      targetDocType === 'proforma' ? 'document.proforma.amend' : 'document.invoice.amend',
+      'document',
+      docId,
+      {
+        recordId: source.record_id,
+        parentDocumentId: source.id,
+        parentDocNumber: source.doc_number,
+        docType: targetDocType,
+        docNumber: formatted,
+        grandTotal,
+      },
+    )
 
     return getDocument(db, docId)!
   })()

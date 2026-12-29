@@ -252,7 +252,6 @@ export function updateWorkflow(
       throw new Error('CONFIRMATION_REQUIREMENTS')
   }
   if (enabled && stage === 'paid' && !record.confirmed_at) throw new Error('CONFIRM_BEFORE_PAYMENT')
-  if (enabled && stage === 'delivered' && !record.paid_at) throw new Error('PAY_BEFORE_DELIVERY')
   if (!enabled && stage === 'confirmed' && (record.paid_at || record.delivered_at))
     throw new Error('CLEAR_LATER_STAGES_FIRST')
   if (!enabled && stage === 'paid' && record.delivered_at) throw new Error('CLEAR_LATER_STAGES_FIRST')

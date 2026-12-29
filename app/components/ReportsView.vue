@@ -86,6 +86,15 @@ const reportCards: ReportCardInfo[] = [
     icon: FileText,
   },
   {
+    id: 'expenses',
+    tag: 'Monthly Expenses',
+    title: 'Monthly Expenses Statement',
+    description: 'Detailed monthly expense ledger categorized by type and payment mode with total spend.',
+    columnsHint: 'Date · Title · Type · Payment Mode · Description · Amount',
+    accent: 'rust',
+    icon: WalletCards,
+  },
+  {
     id: 'unpaid-invoices',
     tag: 'Receivables',
     title: 'Outstanding Invoices',
@@ -317,7 +326,7 @@ watch([totalPages, totalRows], () => {
             </label>
           </div>
 
-          <div v-else-if="type === 'monthly'" class="filter-item">
+          <div v-else-if="type === 'monthly' || type === 'expenses'" class="filter-item">
             <label>
               <span>Report Month ({{ formatReportPeriod(month) }})</span>
               <input

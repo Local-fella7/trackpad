@@ -166,4 +166,21 @@ export const migrations = [
     CREATE INDEX IF NOT EXISTS idx_documents_record ON documents(record_id);
     CREATE INDEX IF NOT EXISTS idx_documents_seq_num ON documents(sequence_group, doc_number_int);
   `,
+  `
+    CREATE TABLE IF NOT EXISTS expenses (
+      id INTEGER PRIMARY KEY,
+      title TEXT NOT NULL,
+      expense_date TEXT NOT NULL,
+      amount_minor INTEGER NOT NULL CHECK (amount_minor >= 0),
+      expense_type TEXT NOT NULL,
+      description TEXT,
+      payment_mode TEXT NOT NULL,
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      deleted_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(expense_date) WHERE deleted_at IS NULL;
+    CREATE INDEX IF NOT EXISTS idx_expenses_type ON expenses(expense_type) WHERE deleted_at IS NULL;
+  `,
 ]

@@ -124,6 +124,28 @@ const amendDiscount = computed(() =>
 )
 const amendGrandTotal = computed(() => Math.max(0, amendSubtotal.value - amendDiscount.value))
 
+function amendTargetType(doc: DocumentRecord): 'proforma' | 'invoice' {
+  if (doc.doc_type === 'invoice') return 'invoice'
+  return Number(doc.order_paid_minor || 0) > 0 ? 'invoice' : 'proforma'
+}
+
+function amendActionLabel(doc: DocumentRecord): string {
+  if (doc.doc_type === 'invoice') return 'Amend → Invoice'
+  return Number(doc.order_paid_minor || 0) > 0 ? 'Amend → Invoice' : 'Amend → Proforma'
+}
+
+function amendActionTitle(doc: DocumentRecord): string {
+  if (doc.doc_type === 'invoice') return 'Amend this invoice to a new numbered invoice'
+  if (Number(doc.order_paid_minor || 0) > 0) {
+    return 'Deposit/payment recorded — amending this proforma will raise an official Invoice'
+  }
+  return 'No deposit/payment yet — amending this proforma will raise a new Proforma Invoice'
+}
+
+const amendTarget = computed<'proforma' | 'invoice'>(() =>
+  amendSource.value ? amendTargetType(amendSource.value) : 'proforma',
+)
+
 async function loadAll() {
   loading.value = true
   try {
@@ -284,7 +306,12 @@ async function submitAmendInvoice() {
       })),
     })
     if (!res.ok) {
-      await Swal.fire({ icon: 'error', title: 'Could not raise Invoice', text: res.error.message, confirmButtonColor: '#76453B' })
+      await Swal.fire({
+        icon: 'error',
+        title: amendTarget.value === 'invoice' ? 'Could not raise Invoice' : 'Could not amend Proforma',
+        text: res.error.message,
+        confirmButtonColor: '#76453B',
+      })
       return
     }
     amendModal.value = false
@@ -422,7 +449,10 @@ onMounted(loadAll)
       <div class="table-head-info">
         <div>
           <h3>Issued Proforma Invoices &amp; Amended Invoices</h3>
-          <p>Preview, print, save as PDF, or amend any Proforma to raise an official <strong>Invoice</strong> with the next sequential number.</p>
+          <p>
+            Unpaid Proformas amend to a new <strong>Proforma</strong>; Proformas with a deposit or payment amend to an official
+            <strong>Invoice</strong>; Invoices amend to a new <strong>Invoice</strong>.
+          </p>
         </div>
       </div>
 
@@ -473,9 +503,9 @@ onMounted(loadAll)
                     <Eye :size="14" />
                     <span>Preview / PDF</span>
                   </button>
-                  <button type="button" class="btn-tan sm" @click="openAmendModal(doc)">
+                  <button type="button" class="btn-tan sm" :title="amendActionTitle(doc)" @click="openAmendModal(doc)">
                     <FileEdit :size="14" />
-                    <span>Amend → Invoice</span>
+                    <span>{{ amendActionLabel(doc) }}</span>
                   </button>
                 </div>
               </td>
@@ -586,27 +616,38 @@ onMounted(loadAll)
       </section>
     </div>
 
-    <!-- Amend Proforma -> Raise Invoice Modal -->
+    <!-- Amend Proforma / Invoice Modal -->
     <div v-if="amendModal && amendSource" class="shade" @mousedown.self="amendModal = false">
       <section class="dialog-card wide">
         <header class="dialog-header">
           <div>
-            <p class="eyebrow">AMEND PROFORMA {{ amendSource.doc_number }} → RAISE INVOICE</p>
-            <h3>Raise Amended Invoice ({{ sequence.nextFormatted || 'Next No.' }}) — {{ amendSource.client_name }}</h3>
+            <p class="eyebrow">
+              AMEND {{ amendSource.doc_type === 'invoice' ? 'INVOICE' : 'PROFORMA' }} {{ amendSource.doc_number }} →
+              {{ amendTarget === 'invoice' ? 'RAISE INVOICE' : 'NEW PROFORMA' }}
+            </p>
+            <h3>
+              {{ amendTarget === 'invoice' ? 'Raise Amended Invoice' : 'Raise Amended Proforma Invoice' }}
+              ({{ sequence.nextFormatted || 'Next No.' }}) — {{ amendSource.client_name }}
+            </h3>
           </div>
           <button type="button" class="close-btn" @click="amendModal = false"><X :size="18" /></button>
         </header>
 
         <div class="dialog-body">
           <div class="amend-banner">
-            This will create a new official <strong>INVOICE</strong> numbered <strong>{{ sequence.nextFormatted }}</strong>
+            This will create a new official
+            <strong>{{ amendTarget === 'invoice' ? 'INVOICE' : 'PROFORMA INVOICE' }}</strong>
+            numbered <strong>{{ sequence.nextFormatted }}</strong>
             referencing <strong>{{ amendSource.doc_type === 'invoice' ? 'Invoice' : 'Proforma' }} {{ amendSource.doc_number }}</strong>,
-            and sync the updated items &amp; total to the linked order. The original Proforma remains saved in history.
+            and sync the updated items &amp; total to the linked order.
+            <span v-if="amendSource.doc_type === 'proforma' && amendTarget === 'proforma'">
+              (Record a deposit or payment in Billing to convert a Proforma into an Invoice.)
+            </span>
           </div>
 
           <div class="meta-row">
             <label class="field">
-              <span>Invoice Issue Date</span>
+              <span>{{ amendTarget === 'invoice' ? 'Invoice Issue Date' : 'Proforma Issue Date' }}</span>
               <input v-model="amendForm.issueDate" type="date" />
             </label>
             <label class="field">
@@ -697,7 +738,7 @@ onMounted(loadAll)
               <strong>{{ money(amendSource.grand_total_minor) }}</strong>
             </div>
             <div class="new-total">
-              <small>NEW INVOICE TOTAL ({{ sequence.nextFormatted }})</small>
+              <small>NEW {{ amendTarget === 'invoice' ? 'INVOICE' : 'PROFORMA' }} TOTAL ({{ sequence.nextFormatted }})</small>
               <strong>{{ money(amendGrandTotal) }}</strong>
             </div>
           </div>
@@ -706,7 +747,15 @@ onMounted(loadAll)
         <footer class="dialog-footer">
           <button type="button" class="btn-outline" @click="amendModal = false">Cancel</button>
           <button type="button" class="btn-primary" :disabled="busy" @click="submitAmendInvoice">
-            {{ busy ? 'Raising Invoice…' : `Raise Invoice No. ${sequence.nextFormatted || ''}` }}
+            {{
+              busy
+                ? amendTarget === 'invoice'
+                  ? 'Raising Invoice…'
+                  : 'Raising Proforma…'
+                : amendTarget === 'invoice'
+                  ? `Raise Invoice No. ${sequence.nextFormatted || ''}`
+                  : `Raise Proforma No. ${sequence.nextFormatted || ''}`
+            }}
           </button>
         </footer>
       </section>

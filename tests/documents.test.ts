@@ -92,11 +92,38 @@ describe('Documents repository & safe auto-numbering', () => {
     expect(p2Html).toContain('<p>Pay 30% deposit within 3 days.</p>')
     expect(p2Html).toContain('<p>Balance due on setup.</p>')
 
-    // Amend Proforma 0948 -> raises INVOICE 0950 (since 0949 is already taken)
-    const inv = amendProformaToInvoice(
+    // Rule 01: Amend unpaid Proforma 0948 -> raises a NEW PROFORMA 0950 (not an Invoice)
+    const amendedProforma = amendProformaToInvoice(
       db,
       {
         sourceDocumentId: p1.id,
+        issueDate: '2026-11-14',
+        items: [
+          { description: 'Tents', quantity: 4, unitPrice: 100000 },
+          { description: 'Round tables with white table cloths', quantity: 15, unitPrice: 7000 },
+          { description: 'Banquet chairs with black covers', quantity: 100, unitPrice: null, lineTotal: 180000, isLumpSum: true },
+        ],
+      },
+      null,
+    )
+
+    expect(amendedProforma.doc_type).toBe('proforma')
+    expect(amendedProforma.doc_number).toBe('0950')
+    expect(amendedProforma.parent_document_id).toBe(p1.id)
+    expect(amendedProforma.parent_doc_number).toBe('0948')
+    expect(amendedProforma.grand_total_minor).toBe(685000)
+
+    const orderAfterProformaAmend = getRecord(db, order1)!
+    expect((orderAfterProformaAmend.record as any).proforma_no).toBe('0950')
+    expect((orderAfterProformaAmend.record as any).invoice_no).toBeNull()
+
+    // Record a deposit payment on order1, then amend Proforma 0950 -> raises INVOICE 0951
+    addPayment(db, { recordId: order1, amountMinor: 200000, paymentDate: '2026-11-15', method: 'Cash' })
+
+    const inv = amendProformaToInvoice(
+      db,
+      {
+        sourceDocumentId: amendedProforma.id,
         issueDate: '2026-11-15',
         items: [
           { description: 'Tents', quantity: 4, unitPrice: 100000 },
@@ -109,24 +136,41 @@ describe('Documents repository & safe auto-numbering', () => {
     )
 
     expect(inv.doc_type).toBe('invoice')
-    expect(inv.doc_number).toBe('0950')
-    expect(inv.parent_document_id).toBe(p1.id)
-    expect(inv.parent_doc_number).toBe('0948')
+    expect(inv.doc_number).toBe('0951')
+    expect(inv.parent_document_id).toBe(amendedProforma.id)
+    expect(inv.parent_doc_number).toBe('0950')
     expect(inv.grand_total_minor).toBe(745000)
+
+    // Amend Invoice 0951 -> raises another INVOICE 0952
+    const inv2 = amendProformaToInvoice(
+      db,
+      {
+        sourceDocumentId: inv.id,
+        issueDate: '2026-11-16',
+        items: [
+          { description: 'Tents', quantity: 5, unitPrice: 100000 },
+          { description: 'Transport go and return', quantity: null, unitPrice: null, lineTotal: 60000, isLumpSum: true },
+        ],
+      },
+      null,
+    )
+    expect(inv2.doc_type).toBe('invoice')
+    expect(inv2.doc_number).toBe('0952')
+    expect(inv2.parent_document_id).toBe(inv.id)
 
     // Original Proforma 0948 snapshot remains intact
     const origP1 = getDocument(db, p1.id)!
     expect(origP1.grand_total_minor).toBe(505000)
     expect(origP1.items.length).toBe(2)
 
-    // Linked order synced with invoice_no = 0950 and new grand total, while keeping proforma_no = 0948
+    // Linked order synced with latest invoice_no = 0952 while keeping proforma_no = 0950
     const updatedOrder1 = getRecord(db, order1)!
-    expect((updatedOrder1.record as any).proforma_no).toBe('0948')
-    expect((updatedOrder1.record as any).invoice_no).toBe('0950')
-    expect((updatedOrder1.record as any).grand_total_minor).toBe(745000)
-    expect(updatedOrder1.items.length).toBe(4)
+    expect((updatedOrder1.record as any).proforma_no).toBe('0950')
+    expect((updatedOrder1.record as any).invoice_no).toBe('0952')
+    expect((updatedOrder1.record as any).grand_total_minor).toBe(560000)
+    expect(updatedOrder1.items.length).toBe(2)
 
-    // Safe reset to an earlier number (947) skips 0948, 0949, 0950 automatically!
+    // Safe reset to an earlier number (947) skips 0948..0952 automatically!
     const order3 = seedOrder(db, 'CLIENT THREE')
     const order4 = seedOrder(db, 'CLIENT FOUR')
     const resetSeq = setSequenceStart(db, 'proforma_invoice', 947)
@@ -136,9 +180,9 @@ describe('Documents repository & safe auto-numbering', () => {
     expect(p3.doc_number).toBe('0947')
 
     const p4 = createProformaFromOrder(db, { recordId: order4 }, null)
-    expect(p4.doc_number).toBe('0951')
+    expect(p4.doc_number).toBe('0953')
 
-    expect(listDocuments(db, { sequenceGroup: 'proforma_invoice' }).length).toBe(5)
+    expect(listDocuments(db, { sequenceGroup: 'proforma_invoice' }).length).toBe(7)
     db.close()
   })
 
@@ -241,15 +285,16 @@ describe('Documents repository & safe auto-numbering', () => {
     )
     addPayment(db, { recordId: decOrder, amountMinor: 500000, paymentDate: '2026-11-16', method: 'NMB' })
 
+    // Cash basis: both payments (150k on Nov 11 + 500k on Nov 16) were collected in November
     const novData = getDashboardData(db, '2026-11-23', 30, '2026-11')
     expect((novData.monthSummary[0] as any).total).toBe(400000)
-    expect(novData.paidTotal).toBe(150000)
+    expect(novData.paidTotal).toBe(650000)
     expect(novData.outstandingTotal).toBe(250000)
     expect(novData.monthOrderCount).toBe(1)
 
     const decData = getDashboardData(db, '2026-11-23', 30, '2026-12')
     expect((decData.monthSummary[0] as any).total).toBe(1000000)
-    expect(decData.paidTotal).toBe(500000)
+    expect(decData.paidTotal).toBe(0)
     expect(decData.outstandingTotal).toBe(500000)
     expect(decData.monthOrderCount).toBe(1)
     expect(decData.previousMonthTotal).toBe(400000)

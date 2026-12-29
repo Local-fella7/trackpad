@@ -40,6 +40,8 @@ import type {
 import { applyRetention, backupHealth, copyBackupToDirectory, createBackup, listBackups, validateBackup } from './backup'
 import { copyFileSync, existsSync } from 'node:fs'
 import { addPayment, deletePayment, listBilling, listPayments } from './db/repos/payments'
+import { createExpense, deleteExpense, listExpenses, updateExpense } from './db/repos/expenses'
+import type { ExpenseInput, ExpenseListOptions } from '../shared/expense-types'
 
 const isDevelopment = !app.isPackaged
 let mainWindow: BrowserWindow | null = null
@@ -198,6 +200,28 @@ app.whenReady().then(() => {
     return addPayment(database!, {recordId:Number(value.recordId),amountMinor:Math.round(Number(value.amountMinor)),paymentDate:value.paymentDate,method:typeof value.method==='string'?value.method:undefined,reference:typeof value.reference==='string'?value.reference:undefined,notes:typeof value.notes==='string'?value.notes:undefined})
   }))
   ipcMain.handle('billing:delete', (_event, id: unknown) => toIpcResult(() => { requireSessionUser(); return deletePayment(database!, Number(id)) }))
+  ipcMain.handle('expenses:list', (_event, input: unknown) => toIpcResult(() => {
+    requireSessionUser()
+    const value = (input ?? {}) as ExpenseListOptions
+    return listExpenses(database!, {
+      month: typeof value.month === 'string' ? value.month : undefined,
+      search: typeof value.search === 'string' ? value.search : undefined,
+      expenseType: typeof value.expenseType === 'string' ? value.expenseType : undefined,
+      paymentMode: typeof value.paymentMode === 'string' ? value.paymentMode : undefined,
+    })
+  }))
+  ipcMain.handle('expenses:create', (_event, input: unknown) => toIpcResult(() => {
+    const user = requireSessionUser()
+    if (!input || typeof input !== 'object') throw new Error('INVALID_EXPENSE')
+    return createExpense(database!, input as ExpenseInput, user.id)
+  }))
+  ipcMain.handle('expenses:update', (_event, input: unknown) => toIpcResult(() => {
+    const user = requireSessionUser()
+    const payload = input as { id?: unknown; expense?: ExpenseInput } | null
+    if (!payload || !Number.isInteger(Number(payload.id)) || !payload.expense) throw new Error('INVALID_EXPENSE')
+    return updateExpense(database!, Number(payload.id), payload.expense, user.id)
+  }))
+  ipcMain.handle('expenses:delete', (_event, id: unknown) => toIpcResult(() => deleteExpense(database!, Number(id), requireSessionUser().id)))
   ipcMain.handle('statuses:list', () => toIpcResult(() => { requireSessionUser(); return listStatuses(database!) }))
   ipcMain.handle('statuses:create', (_event, input: unknown) => toIpcResult(() => {
     requireSessionUser()
@@ -225,10 +249,11 @@ app.whenReady().then(() => {
   }))
   ipcMain.handle('dashboard:data', (_event, input: unknown) => toIpcResult(() => {
     requireSessionUser()
-    const payload = input as { days?: unknown; month?: unknown } | null
+    const payload = input as { days?: unknown; month?: unknown; deliveryDay?: unknown } | null
     const days = typeof payload?.days === 'number' ? payload.days : 30
     const month = typeof payload?.month === 'string' ? payload.month : undefined
-    return getDashboardData(database!, new Date().toISOString().slice(0, 10), days, month)
+    const deliveryDay = typeof payload?.deliveryDay === 'string' ? payload.deliveryDay : undefined
+    return getDashboardData(database!, new Date().toISOString().slice(0, 10), days, month, deliveryDay)
   }))
   ipcMain.handle('reports:data', (_event, input: unknown) => toIpcResult(() => {
     requireSessionUser()

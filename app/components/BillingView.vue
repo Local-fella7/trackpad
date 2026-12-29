@@ -37,6 +37,28 @@ const direction = ref<'asc' | 'desc'>('desc')
 const page = ref(1)
 const pageSize = ref(10)
 
+const summaryMonth = ref(new Date().toISOString().slice(0, 7))
+const monthlyCollected = ref(0)
+const monthlyOutstanding = ref(0)
+
+const summaryMonthLabel = computed(() => {
+  if (!/^\d{4}-\d{2}$/.test(summaryMonth.value)) return summaryMonth.value
+  const [y, m] = summaryMonth.value.split('-').map(Number)
+  return new Date(y!, (m || 1) - 1, 1).toLocaleDateString('en-TZ', { month: 'long', year: 'numeric' })
+})
+
+async function loadMonthlySummary() {
+  const res: any = await window.api!.dashboard.data({ month: summaryMonth.value })
+  if (res.ok && res.data) {
+    monthlyCollected.value = Number(res.data.paidTotal || 0)
+    monthlyOutstanding.value = Number(res.data.outstandingTotal || 0)
+  }
+}
+
+watch(summaryMonth, () => {
+  void loadMonthlySummary()
+})
+
 const form = reactive({
   amountMinor: 0,
   paymentDate: new Date().toISOString().slice(0, 10),
@@ -104,6 +126,7 @@ async function load() {
   const response: any = await window.api!.billing!.list()
   if (!response.ok) throw new Error(response.error.message)
   rows.value = response.data || []
+  await loadMonthlySummary()
 }
 
 async function loadPaymentsFor(row: any) {
@@ -203,6 +226,21 @@ onMounted(load)
         <RotateCcw :size="15" /> Reset filters
       </button>
     </header>
+
+    <div class="monthly-billing-strip">
+      <label class="billing-month-picker">
+        <span>Monthly Summary</span>
+        <input v-model="summaryMonth" type="month" />
+      </label>
+      <div class="billing-metric teal">
+        <small>COLLECTED · {{ summaryMonthLabel.toUpperCase() }}</small>
+        <strong>{{ money(monthlyCollected) }}</strong>
+      </div>
+      <div class="billing-metric rust">
+        <small>OUTSTANDING BALANCE · {{ summaryMonthLabel.toUpperCase() }}</small>
+        <strong>{{ money(monthlyOutstanding) }}</strong>
+      </div>
+    </div>
 
     <div class="filters">
       <label class="search-field">
@@ -1113,6 +1151,82 @@ onMounted(load)
   background: #F8FAE5;
   color: #26211D;
   font-weight: 700;
+}
+
+.monthly-billing-strip {
+  display: grid;
+  grid-template-columns: 190px repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: center;
+  padding: 14px 24px;
+  background: #F8FAE5;
+  border-top: 1px solid #E5DEC9;
+  border-bottom: 1px solid #E5DEC9;
+}
+
+.billing-month-picker {
+  display: grid;
+  gap: 4px;
+}
+
+.billing-month-picker span {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #7c7168;
+}
+
+.billing-month-picker input {
+  border: 1px solid #dcd3bd;
+  border-radius: 9px;
+  padding: 7px 10px;
+  font: inherit;
+  font-size: 13px;
+  background: #ffffff;
+  color: #26211D;
+}
+
+.billing-metric {
+  background: #ffffff;
+  border: 1px solid #E5DEC9;
+  border-radius: 11px;
+  padding: 10px 14px;
+  display: grid;
+  gap: 3px;
+}
+
+.billing-metric.teal {
+  border-left: 3px solid #43766C;
+}
+
+.billing-metric.rust {
+  border-left: 3px solid #76453B;
+}
+
+.billing-metric small {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #7c7168;
+}
+
+.billing-metric.teal strong {
+  font-size: 18px;
+  font-weight: 800;
+  color: #43766C;
+}
+
+.billing-metric.rust strong {
+  font-size: 18px;
+  font-weight: 800;
+  color: #76453B;
+}
+
+@media (max-width: 820px) {
+  .monthly-billing-strip {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 1100px) {

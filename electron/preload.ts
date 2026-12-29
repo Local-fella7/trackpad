@@ -51,6 +51,12 @@ contextBridge.exposeInMainWorld('api', {
     add: (input: unknown) => ipcRenderer.invoke('billing:add', input),
     remove: (id: number) => ipcRenderer.invoke('billing:delete', id),
   },
+  expenses: {
+    list: (input?: unknown) => ipcRenderer.invoke('expenses:list', input),
+    create: (input: unknown) => ipcRenderer.invoke('expenses:create', input),
+    update: (input: unknown) => ipcRenderer.invoke('expenses:update', input),
+    remove: (id: number) => ipcRenderer.invoke('expenses:delete', id),
+  },
   dashboard: { data: (input?: unknown) => ipcRenderer.invoke('dashboard:data', input) },
   reports: { data: (type: string, params?: unknown) => ipcRenderer.invoke('reports:data', { type, params }), exportExcel: (report: unknown) => ipcRenderer.invoke('reports:exportExcel', serializeReport(report)), exportPdf: (report: unknown) => ipcRenderer.invoke('reports:exportPdf', serializeReport(report)), print: (report: unknown) => ipcRenderer.invoke('reports:print', serializeReport(report)), openFolder: (file: string) => ipcRenderer.invoke('reports:openFolder', file) },
   documents: {

@@ -5,6 +5,7 @@ export const reportTypes = [
   'general',
   'daily',
   'monthly',
+  'expenses',
   'upcoming-events',
   'unpaid-invoices',
   'delivery-due',
@@ -202,6 +203,34 @@ export function getReportData(db: Database.Database, type: ReportType, params: R
         )
         .all(),
       summary: [],
+    }
+  }
+
+  if (type === 'expenses') {
+    const columns: ReportColumn[] = [
+      { key: 'expense_date', label: 'Date', kind: 'date' },
+      { key: 'title', label: 'Expense Title', kind: 'text' },
+      { key: 'expense_type', label: 'Type', kind: 'text' },
+      { key: 'payment_mode', label: 'Payment Mode', kind: 'text' },
+      { key: 'description', label: 'Description', kind: 'text' },
+      { key: 'amount_minor', label: 'Amount', kind: 'money', total: true },
+    ]
+    const rows = db
+      .prepare(
+        `SELECT id, expense_date, title, expense_type, payment_mode, COALESCE(description, '-') AS description, amount_minor
+         FROM expenses
+         WHERE deleted_at IS NULL AND expense_date LIKE ?
+         ORDER BY expense_date DESC, id DESC`,
+      )
+      .all(`${month}-%`) as Array<{ amount_minor: number }>
+    const totalExpenses = rows.reduce((sum, r) => sum + Number(r.amount_minor || 0), 0)
+    return {
+      type,
+      title: 'Monthly Expenses Statement',
+      period: month,
+      columns,
+      rows,
+      summary: [{ currency: 'TZS', records: rows.length, total_minor: totalExpenses }],
     }
   }
 

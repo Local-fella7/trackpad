@@ -35,6 +35,8 @@ export interface DocumentRecord {
   grand_total_minor: number
   notes: string | null
   items: DocumentLineItem[]
+  order_paid_minor?: number
+  order_payment_status?: 'Pending' | 'Partially Paid' | 'Fully Paid'
   created_by: number | null
   created_at: string
 }
